@@ -10,6 +10,7 @@ import type { Data } from "@/lib/types"
 import { useAccount } from "./account"
 import { AccountCard } from "./online"
 import { InstallButton } from "./install"
+import { Reminders } from "./reminders"
 import { useGalla } from "./state"
 import { Ask, Back, Chevron, Rupees, Swatches, wallLabel, LanguageSwitch } from "./ui"
 
@@ -65,6 +66,7 @@ export function You() {
       <h1>{t("You")}</h1>
       <InstallButton className="go calm" />
       <AccountCard />
+      <Reminders />
       <h2>Language, भाषा</h2>
       <LanguageSwitch />
       <h2>{t("Colour,")}{" "}<span className="soft">{wallLabel(s.wall)}</span></h2>

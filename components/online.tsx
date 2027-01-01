@@ -273,6 +273,7 @@ export function Privacy() {
     "With an account, Galla keeps your name, your Google account number and the entries you add, so you can open them on another phone. It does not keep your email address.",
     "Your own money is never shown to other people. In a shared group, its members see that group’s names and entries, and nothing else of yours.",
     "Data is stored with Cloudflare. The person who runs Galla could read it there, and uses it only to keep Galla working.",
+    "If you switch on reminders, Galla keeps an address for this phone from Google, Apple, Mozilla or Microsoft, who deliver them. What a reminder says is locked, so they cannot read it.",
     "There are no ads and no tracking, and nothing is sold.",
     "You can delete your account at any time under You. Your own entries are deleted. In shared groups your name and entries stay, so the sums stay right for the others.",
     "Galla never asks for a UPI PIN, an OTP or a bank password.",

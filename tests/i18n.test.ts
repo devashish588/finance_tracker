@@ -15,13 +15,13 @@ const listed = [
   "Tap the Share button, the square with an arrow pointing up", "Scroll down and tap Add to Home Screen", "Tap Add, then open Galla from its new icon", "Open the browser menu, the three dots", "Tap Install app or Add to Home screen", "Open Galla from its new icon",
 ]
 // Messages the server and the sync send, and the lines of the privacy page.
-const server = ["auth", "groups", "sync", "api"].map((f) => readFileSync(`server/${f}.ts`, "utf8")).join("\n") + readFileSync("lib/sync.ts", "utf8")
-const sent = [...server.matchAll(/(?:Refused\(\d+, |Problem\(\d+, |why: |no\(|\?\? |error: )("(?:[^"\\]|\\.)*")/g)].map((m) => JSON.parse(m[1]) as string).filter((x) => / /.test(x))
+const server = ["auth", "groups", "sync", "api", "push"].map((f) => readFileSync(`server/${f}.ts`, "utf8")).join("\n") + readFileSync("lib/sync.ts", "utf8") + readFileSync("lib/remind.ts", "utf8")
+const sent = [...server.matchAll(/(?:Refused\(\d+, |say\([\w.]+, |Problem\(\d+, |why: |no\(|\?\? |error: )("(?:[^"\\]|\\.)*")/g)].map((m) => JSON.parse(m[1]) as string).filter((x) => / /.test(x))
 const points = [...readFileSync("components/online.tsx", "utf8").matchAll(/^    ("(?:[^"\\]|\\.)*"),$/gm)].map((m) => JSON.parse(m[1]) as string)
 const all = [...new Set([...marked, ...listed, ...sent, ...points])]
 
 it("has Hindi for every phrase", () => {
-  expect([marked.length > 300, sent.length > 25, points.length]).toEqual([true, true, 7])
+  expect([marked.length > 300, sent.length > 25, points.length]).toEqual([true, true, 8])
   expect(all.filter((k) => !hi[k])).toEqual([])
 })
 it("keeps every number and name in the Hindi", () => {
