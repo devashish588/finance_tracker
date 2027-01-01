@@ -16,3 +16,6 @@ CREATE INDEX IF NOT EXISTS history_gid ON history (gid, n);
 -- Phones that want reminders. nudge: the hour to ask, or NULL. billed and nudged: the last day each was done, on that phone's calendar.
 CREATE TABLE IF NOT EXISTS push (endpoint TEXT PRIMARY KEY, user TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, lang TEXT NOT NULL, tz TEXT NOT NULL, bills INTEGER NOT NULL, groups INTEGER NOT NULL, nudge INTEGER, billed TEXT, nudged TEXT, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS push_user ON push (user);
+
+-- Deleted groups, for 30 days. Only who was in them is moved here: with no members, nobody can open the group.
+CREATE TABLE IF NOT EXISTS trash (gid TEXT PRIMARY KEY, at INTEGER NOT NULL, name TEXT NOT NULL, members TEXT NOT NULL);

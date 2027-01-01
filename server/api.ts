@@ -1,5 +1,5 @@
 import { callback, sameSite, signOut, start, whoIs } from "./auth"
-import { history, join, lookInvite, removeGroup, removeUser, setInvite, setMember, share } from "./groups"
+import { bringBack, emptyTrash, history, join, lookInvite, removeGroup, removeUser, setInvite, setMember, share, trash } from "./groups"
 import { dropPhone, keepPhone, type News, tellGroup, tick, tryPhone, type Wish } from "./push"
 import { sync } from "./sync"
 import { type Env, json, Refused } from "./types"
@@ -17,6 +17,7 @@ export async function api(req: Request, env: Env, later: (work: Promise<unknown>
     if (go === "GET auth" && path[1] === "callback") return await callback(req, env, db)
     if (go === "POST tick" && push) {
       if (!env.TICK_KEY || req.headers.get("authorization") !== `Bearer ${env.TICK_KEY}`) throw new Refused(403, "Not found.")
+      await emptyTrash(db)
       return json(await tick(db, env, site))
     }
     if (req.method !== "GET") sameSite(req)
@@ -53,6 +54,8 @@ export async function api(req: Request, env: Env, later: (work: Promise<unknown>
       tell()
       return json(answer)
     }
+    if (go === "GET trash") return json(await trash(db, user))
+    if (go === "POST trash" && path[1]) return json(await bringBack(db, user, path[1]))
     if (go === "POST groups" && !path[1]) return json(await share(db, user, await body()))
     if (go === "DELETE groups" && path[1]) return json(await removeGroup(db, user, path[1]))
     if (go === "POST groups" && path[2] === "invite") return json(await setInvite(db, user, path[1], await body()))

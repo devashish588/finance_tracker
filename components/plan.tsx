@@ -15,12 +15,15 @@ export function Plan() {
   const income = toPaise(text)
   const p = plan(data, today, income)
   const saving = Math.min(pick ?? p.options[1], p.free)
-  const daily = (p.free - saving) / p.days
+  // Once the month has begun, only what is left can still be shared out. This is the number Home will show.
+  const rest = summary({ ...data, settings: { ...s, income, save: saving, next: undefined } }, today)
+  const daily = p.now ? Math.max(0, rest.perDay) : (p.free - saving) / p.days
   const usual = p.pace.perDay
   const use = () => {
     const old = { income: s.income, save: s.save, next: s.next }
     save({}, p.now ? { income, save: saving, next: undefined } : { next: { from: p.start, income, save: saving } })
     go("home")
+    dispatchEvent(new Event("galla-top"))
     if (p.now) pot.current?.coin(1, 4)
     say(p.now ? t("Plan set. {0} goes to savings", [money0(saving)]) : t("Plan starts on {0}", [shortDate(p.start)]), () => save({}, old))
   }

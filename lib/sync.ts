@@ -1,5 +1,6 @@
 import { groupHere, groupOnline, lineHere, lineOnline } from "./shared"
-import { adopt, receive, snapshot, type Account, type Change, type Mark } from "./store"
+import { keptEntries } from "./groups"
+import { adopt, receive, snapshot, write, type Account, type Change, type Mark } from "./store"
 import type { Group, Line, Settings } from "./types"
 
 export type User = { id: string; name: string }
@@ -41,19 +42,22 @@ export async function sync(ask: Call = call): Promise<Result | null> {
     const rows = { entries: now.entries, bills: now.bills, goals: now.goals, groups: now.groups, lines: now.lines, kv: now.settings ? [{ id: "settings", ...now.settings }] : [] }
     const index = new Map<string, { id: string }>(Object.entries(rows).flatMap(([s, list]) => list.map((r) => [`${s}/${r.id}`, r] as const)))
     const mine: unknown[] = [], sent: Mark[] = []
-    const groups = new Map([...shared.keys()].map((id) => [id, { id, since: account.groups[id] ?? 0, lines: [] as unknown[], settings: undefined as Group | undefined }]))
+    const groups = new Map([...shared.keys()].map((id) => [id, { id, since: account.groups[id] ?? 0, lines: [] as unknown[], settings: undefined as Group | undefined, was: undefined as Group | undefined }]))
     let lines = 0
     for (const m of now.outbox) {
       const row = index.get(m.id)
       const g = m.store === "groups" ? shared.get(m.rid) : m.gid ? shared.get(m.gid) : undefined
       if (g) {
         const to = groups.get(g.id)!
-        if (m.store === "groups") to.settings = groupOnline(row as Group, g.shared!.pid)
+        if (m.store === "groups") {
+          to.settings = groupOnline(row as Group, g.shared!.pid)
+          to.was = g.shared!.was
+        }
         else {
           if (lines >= 150) continue
           lines++
           const l = row as Line | undefined
-          to.lines.push({ id: m.rid, data: l ? lineOnline(l, g.shared!.pid) : null, base: l?.v ?? 0 })
+          to.lines.push({ id: m.rid, data: l ? lineOnline(l, g.shared!.pid) : null, base: l?.v ?? 0, ...(l?.auto && { auto: true }) })
         }
       } else {
         if (mine.length >= 400) continue
@@ -75,7 +79,7 @@ export async function sync(ask: Call = call): Promise<Result | null> {
     const until: Account["groups"] = {}
     for (const g of answer.groups) {
       const old = shared.get(g.id)
-      const here: Group = { ...groupHere(g.group, g.pid), shared: { pid: g.pid, role: g.role, members: g.members, ...(g.role === "manager" && { invite: g.invite, approve: g.approve }) } }
+      const here: Group = { ...groupHere(g.group, g.pid), shared: { pid: g.pid, role: g.role, members: g.members, was: g.group, ...(g.role === "manager" && { invite: g.invite, approve: g.approve }) } }
       if (JSON.stringify(old) !== JSON.stringify(here)) put.push(["groups", here])
       for (const l of g.lines) l.data ? put.push(["lines", { ...lineHere(l.data, g.pid), mine: l.mine, v: l.v }]) : del.push(["lines", l.id])
       for (const no of g.refused ?? []) {
@@ -87,11 +91,18 @@ export async function sync(ask: Call = call): Promise<Result | null> {
       until[g.id] = g.refused?.length ? 0 : g.until
     }
     const open = new Set(answer.groups.map((g) => g.id))
+    const kept: ReturnType<typeof keptEntries> = []
     for (const g of shared.values()) {
       if (open.has(g.id)) continue
       all.gone.push(g.name)
+      kept.push(...keptEntries(g, now.lines))
       del.push(["groups", g.id], ...now.lines.filter((l) => l.gid === g.id).map((l) => ["lines", l.id] as ["lines", string]))
     }
+    // Before the group itself goes, so that the sums never jump. They belong to me, so they go online as mine.
+    if (kept.length) await write({ put: kept.map((e) => ["entries", e] as ["entries", typeof e]) })
+    const back = new Set(answer.groups.filter((g) => !shared.has(g.id)).flatMap((g) => g.lines.map((l) => `kept-${l.id}`)))
+    const again = back.size ? now.entries.filter((e) => back.has(e.id)) : []
+    if (again.length) await write({ del: again.map((e) => ["entries", e.id] as ["entries", string]) })
     await receive({ put, del }, sent, { ...account, since: answer.until, groups: until, synced: Date.now() })
     all.waiting = answer.waiting
     all.left = (await snapshot()).outbox.length

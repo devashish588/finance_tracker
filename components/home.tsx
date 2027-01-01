@@ -3,15 +3,18 @@
 import { t } from "@/lib/i18n"
 import { useEffect, useRef, useState } from "react"
 import { addDays, daysBetween, forecast, pace, summary } from "@/lib/galla"
-import { useAccount } from "./account"
+import { signIn, useAccount } from "./account"
 import { EntryRow } from "./activity"
 import { GroupStatus } from "./groups"
 import { useGalla } from "./state"
+import { useBackup } from "./you"
 import { Chevron, PotArt, reduced, Roll, shortDate } from "./ui"
 
 export function Home({ hidden }: { hidden: boolean }) {
   const { data, today, money, money0, pot, go, edit, save } = useGalla()
-  const { waiting } = useAccount()
+  const { waiting, account, again } = useAccount()
+  const backup = useBackup()
+  const unset = !!data.settings.unset
   const box = useRef<HTMLDivElement>(null)
   const view = useRef<HTMLElement>(null)
   const [solid, setSolid] = useState(false)
@@ -47,6 +50,26 @@ export function Home({ hidden }: { hidden: boolean }) {
     pot.current?.tilt(Math.max(0, Math.min(1, y / 300)))
   }
 
+  // Back on Home the header has to fit where the list is. After setting up, the number comes first.
+  const was = useRef(unset), rise = useRef(false)
+  useEffect(() => {
+    if (hidden) return
+    if (was.current !== unset || rise.current) view.current!.scrollTop = 0
+    was.current = unset
+    rise.current = false
+    scrolled()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hidden, unset])
+  // After adding money or a plan: show the new number, and the coins.
+  useEffect(() => {
+    const top = () => {
+      if (view.current!.hidden) rise.current = true // when it is next shown
+      else view.current!.scrollTo({ top: 0, behavior: reduced() ? "auto" : "smooth" })
+    }
+    addEventListener("galla-top", top)
+    return () => removeEventListener("galla-top", top)
+  }, [])
+
   const p = pace(data, today)
   const f = forecast(s.left, p.perDay, p.days, today)
   const short = f.zero && f.zero < s.cycle.next
@@ -60,12 +83,29 @@ export function Home({ hidden }: { hidden: boolean }) {
   const tomorrow = s.cycle.left > 1 ? Math.max(0, Math.floor(s.left / (s.cycle.left - 1))) : 0
   const days = s.cycle.left > 1 ? t("{0} days", [s.cycle.left]) : t("{0} day", [1])
 
+  const groups = (
+    <>
+      <h2>{t("Shared with others")}</h2>
+      <ul className="list">
+        {waiting.map((id) => <li className="item soft" key={id}>{t("Waiting for a manager to let you into a group")}</li>)}
+        {data.groups.filter((g) => !g.closed).map((g) => (
+          <li key={g.id}>
+            <button className="item" onClick={() => go(`group-${g.id}`)}><span>{g.name}<small><GroupStatus g={g} /></small></span><Chevron /></button>
+          </li>
+        ))}
+        <li><button className="item" onClick={() => go("newgroup")}><span>{data.groups.length ? t("New trip, flat or festival") : t("Start a trip, flat or festival")}<small>{t("Who paid for what, and who owes whom")}</small></span><Chevron /></button></li>
+        {data.groups.some((g) => g.closed) && data.groups.filter((g) => g.closed).map((g) => (
+          <li key={g.id}><button className="item soft" onClick={() => go(`group-${g.id}`)}><span>{g.name}<small>{t("Closed")}</small></span><Chevron /></button></li>
+        ))}
+      </ul>
+    </>
+  )
   return (
     <main className="view home" hidden={hidden} ref={view} onScroll={scrolled}>
       <div className="top">
         <i className="strip" />
-        <span className="mini" aria-hidden="true">{over ? t("Over for today by") : t("Safe to spend today")}</span>
-        <div className="hd">
+        <span className="mini" aria-hidden="true">{unset ? "" : over ? t("Over for today by") : t("Safe to spend today")}</span>
+        {unset ? <div className="hd"><h1 className="away">{data.groups[0]?.name ?? "Galla"}</h1><p className="away" style={{ marginTop: 6 }}>{t("Add what you paid. Everyone in the group sees it.")}</p></div> : <div className="hd">
           <div className="row away" style={{ alignItems: "flex-start" }}>
             <span>{over ? t("Over for today by") : t("Safe to spend today")}</span>
             <button className="eye" aria-label={data.settings.hide ? t("Show") : t("Hide")} onClick={() => save({}, { hide: !data.settings.hide })}>
@@ -74,17 +114,23 @@ export function Home({ hidden }: { hidden: boolean }) {
           </div>
           <Roll text={money0(Math.abs(s.safe))} width={s.perDay > 0 ? 75 + 50 * Math.max(0, Math.min(1, s.safe / s.perDay)) : 75} />
           <div className="away">
-            {data.settings.unset ? t("Set up your own money to see this") : !over ? t("{0} left for {1}", [money0(s.left), days]) : s.left <= 0 ? t("Your spending money is finished, with {0} to go", [days]) : s.cycle.left > 1 ? t("Tomorrow starts at {0}", [money0(tomorrow)]) : t("New money starts tomorrow")}
+            {!over ? t("{0} left for {1}", [money0(s.left), days]) : s.left <= 0 ? t("Your spending money is finished, with {0} to go", [days]) : s.cycle.left > 1 ? t("Tomorrow starts at {0}", [money0(tomorrow)]) : t("New money starts tomorrow")}
           </div>
-        </div>
+        </div>}
       </div>
       <div className="stage">
         <div className="potbox" ref={box}>{!solid && <PotArt level={s.level} id="homepot" />}</div>
       </div>
       <div className="sheet">
-        {data.settings.unset && (
-          <button className="card fill" onClick={() => go("setup")}>
-            <span>{t("Your own money is not set up yet")}<strong>{t("See what you can spend each day")}</strong></span><Chevron />
+        {account && again && (
+          <button className="card key warn" onClick={() => signIn("/")}>
+            <span>{t("Not updating on this phone")}<strong>{t("Sign in again")}</strong></span><Chevron />
+          </button>
+        )}
+        {unset && groups}
+        {unset && (
+          <button className="card" onClick={() => go("setup")}>
+            <span>{t("For your own money, if you like")}<strong>{t("See what you can spend each day")}</strong></span><Chevron />
           </button>
         )}
         {data.settings.ask && (
@@ -92,12 +138,12 @@ export function Home({ hidden }: { hidden: boolean }) {
             <span>{t("Welcome back. It has been a while")}<strong>{t("How much do you have now?")}</strong></span><Chevron />
           </button>
         )}
-        {!s.salaryIn && data.settings.income > 0 && day < 10 && !(firstMonth && day > 0) && (
+        {!s.salaryIn && data.settings.income > 0 && day < 10 && !firstMonth && (
           <button className="card" onClick={() => edit({ kind: "in", cat: "Salary" })}>
-            <span>{data.settings.counted === s.cycle.start ? t("Not counted yet") : t("Counting your usual {0}", [money0(data.settings.income)])}<strong>{t("Has your money arrived?")}</strong></span><Chevron />
+            <span>{t("Counting your usual {0}", [money0(data.settings.income)])}<strong>{t("Has your money arrived?")}</strong></span><Chevron />
           </button>
         )}
-        {!data.settings.unset && <button className={`card key${short || s.left <= 0 ? " warn" : ""}`} onClick={() => go("forecast")}>
+        {!unset && <button className={`card key${short || s.left <= 0 ? " warn" : ""}`} onClick={() => go("forecast")}>
           {(short || s.left <= 0) && <svg className="alert" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 3.2 26 24H2z" fill="currentColor" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" /><path d="M14 11v6M14 20.6v.1" stroke="var(--bg)" strokeWidth="2.6" strokeLinecap="round" /></svg>}
           <span>
             {p.ready || s.left <= 0 ? t("At this pace") : t("Learning how you spend")}
@@ -107,29 +153,24 @@ export function Home({ hidden }: { hidden: boolean }) {
           </span>
           <Chevron />
         </button>}
-        {old && (
-          <button className="item" style={{ marginTop: 12 }} onClick={() => go("you")}>
+        {!unset && firstMonth && !data.bills.length && (
+          <button className="item" style={{ marginTop: 12 }} onClick={() => go("bills")}>
+            <span>{t("Do you pay rent or other bills?")}<small>{t("Add them, so your daily number is right")}</small></span><Chevron />
+          </button>
+        )}
+        {old && !account && (
+          <button className="item" style={{ marginTop: 12 }} onClick={backup}>
             <span>{t("Save a backup")}<small>{t("Your data is only on this phone")}</small></span><Chevron />
           </button>
         )}
+        {!unset && <>
         <h2>{t("Today, {0} spent", [money(s.spentToday)])}</h2>
         <ul className="list">
           {todays.map((e) => <EntryRow key={e.id} e={e} />)}
           {!todays.length && <li className="item soft">{t("Nothing yet. Press + when you spend")}</li>}
         </ul>
-        <h2>{t("Shared with others")}</h2>
-        <ul className="list">
-          {waiting.map((id) => <li className="item soft" key={id}>{t("Waiting for a manager to let you into a group")}</li>)}
-          {data.groups.filter((g) => !g.closed).map((g) => (
-            <li key={g.id}>
-              <button className="item" onClick={() => go(`group-${g.id}`)}><span>{g.name}<small><GroupStatus g={g} /></small></span><Chevron /></button>
-            </li>
-          ))}
-          <li><button className="item" onClick={() => go("newgroup")}><span>{data.groups.length ? t("New trip, flat or festival") : t("Start a trip, flat or festival")}<small>{t("Who paid for what, and who owes whom")}</small></span><Chevron /></button></li>
-          {data.groups.some((g) => g.closed) && data.groups.filter((g) => g.closed).map((g) => (
-            <li key={g.id}><button className="item soft" onClick={() => go(`group-${g.id}`)}><span>{g.name}<small>{t("Closed")}</small></span><Chevron /></button></li>
-          ))}
-        </ul>
+        </>}
+        {!unset && groups}
         {s.upcoming.length > 0 && (
           <>
             <h2>{t("Coming up, already set aside")}</h2>
@@ -144,11 +185,6 @@ export function Home({ hidden }: { hidden: boolean }) {
             </ul>
           </>
         )}
-        <h2>{t("Set aside this month")}</h2>
-        <ul className="list">
-          <li><button className="item" onClick={() => go("plan")}><span>{t("Savings")}<small>{s.saved ? t("{0} put in goals so far", [money(s.saved)]) : t("Change it in your plan")}</small></span><b>{money(s.savings)}</b></button></li>
-          {s.yearly > 0 && <li><button className="item" onClick={() => go("bills")}><span>{t("Yearly costs")}<small>{t("A twelfth of each, every month")}</small></span><b>{money(s.yearly)}</b></button></li>}
-        </ul>
       </div>
     </main>
   )

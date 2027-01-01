@@ -63,7 +63,7 @@ function Shell({ toast }: { toast: React.ReactNode }) {
             <i className="dash" style={{ transform: `translateX(${TABS.findIndex(([v]) => v === tab) * 100}%)` }} />
             {TABS.map(([v, name]) =>
               v === "+" ? (
-                <button key={v} className="plus" aria-label={t("Add money in or out")} onClick={() => edit({})}>
+                <button key={v} className="plus" aria-label={group ? t("Add to this group") : t("Add money in or out")} onClick={() => (group ? dispatchEvent(new Event("galla-add")) : edit({}))}>
                   <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 4v16M4 12h16" /></svg>
                 </button>
               ) : (

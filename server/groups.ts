@@ -1,6 +1,7 @@
 import { soundGroups } from "../lib/backup"
 import { FUND, type Group, type Line } from "../lib/types"
 import { secret } from "./auth"
+import { mergeSettings } from "./merge"
 import type { News } from "./push"
 import { type Database, Refused, type Role, type Statement, type User } from "./types"
 
@@ -41,10 +42,11 @@ export async function share(db: Database, user: User, body: { group: Group; line
   return { ok: true }
 }
 
-export type Change = { id: string; data: Line | null; base: number }
+/** auto: a monthly bill that a phone added by itself, so it never replaces one that is there. */
+export type Change = { id: string; data: Line | null; base: number; auto?: boolean }
 
 /** Applies changes to one group. Each is accepted or refused by itself; refused ones carry the reason. */
-export async function change(db: Database, user: User, gid: string, changes: Change[], settings?: Group, news: News[] = []) {
+export async function change(db: Database, user: User, gid: string, changes: Change[], sent?: Group, news: News[] = [], was?: Group) {
   const me = await must(db, gid, user)
   const boss = me.role === "manager"
   const g = JSON.parse((await row(db, gid))!.data) as Group
@@ -53,6 +55,8 @@ export async function change(db: Database, user: User, gid: string, changes: Cha
   const clashed: string[] = []
   const added: Line[] = []
   let now = g
+  let settings = sent
+  if (sent && was?.id === gid && soundGroups([was], [], false) && soundGroups([sent], [], false)) settings = mergeSettings(was, sent, g)
   if (settings && JSON.stringify(settings) !== JSON.stringify(g)) {
     const ids = new Set(settings.people?.map?.((p) => p.id))
     const used = new Set((await db.prepare("SELECT pid FROM members WHERE gid = ?").bind(gid).all<{ pid: string }>()).results.map((m) => m.pid))
@@ -72,10 +76,11 @@ export async function change(db: Database, user: User, gid: string, changes: Cha
     const no = (why: string) => refused.push({ id: String(c?.id), why })
     if (typeof c?.id !== "string" || !c.id || c.id.length > 100) { no("This entry could not be read."); continue }
     const old = await db.prepare("SELECT data, author, v FROM lines WHERE gid = ? AND id = ?").bind(gid, c.id).first<{ data: string | null; author: string | null; v: number }>()
-    const was = old?.data ? (JSON.parse(old.data) as Line) : null
+    const before = old?.data ? (JSON.parse(old.data) as Line) : null
+    if (c.auto && old) continue
     if (!boss && old && old.author !== user.id) { no("Only the person who added this, or a manager, can change it."); continue }
     if (c.data === null) {
-      if (!was) continue
+      if (!before) continue
       put.push(
         db.prepare("INSERT INTO history (gid, at, who, what, line, before) SELECT gid, ?, ?, 'deleted', id, data FROM lines WHERE gid = ? AND id = ?").bind(Date.now(), user.name, gid, c.id),
         db.prepare(`UPDATE lines SET data = NULL, v = ${NOW} WHERE gid = ? AND id = ?`).bind(gid, gid, c.id),
@@ -87,10 +92,10 @@ export async function change(db: Database, user: User, gid: string, changes: Cha
     if (!boss && now.type === "fest" && (l.kind !== "spend" || l.by === FUND)) { no("Only a manager can record money going in or out of the fund."); continue }
     if (old?.data === text) continue
     // Someone else changed it since this phone last looked. The later one stands and the other stays in the history.
-    if (old && c.base < old.v) clashed.push(c.id)
+    if (before && c.base < old!.v) clashed.push(c.id)
     if (!old) added.push(l)
     put.push(
-      db.prepare("INSERT INTO history (gid, at, who, what, line, before, after) VALUES (?, ?, ?, ?, ?, (SELECT data FROM lines WHERE gid = ? AND id = ?), ?)").bind(gid, Date.now(), user.name, was ? "changed" : "added", c.id, gid, c.id, text),
+      db.prepare("INSERT INTO history (gid, at, who, what, line, before, after) VALUES (?, ?, ?, ?, ?, (SELECT data FROM lines WHERE gid = ? AND id = ?), ?)").bind(gid, Date.now(), user.name, before ? "changed" : "added", c.id, gid, c.id, text),
       db.prepare(`INSERT INTO lines (gid, id, data, author, v) VALUES (?, ?, ?, ?, ${NOW}) ON CONFLICT (gid, id) DO UPDATE SET data = excluded.data, v = excluded.v`).bind(gid, c.id, text, user.id, gid),
     )
   }
@@ -177,7 +182,7 @@ export async function setMember(db: Database, user: User, gid: string, pid: stri
   const others = "EXISTS (SELECT 1 FROM members x WHERE x.gid = ? AND x.role = 'manager' AND x.pid <> ?)"
   const alone = (await db.prepare("SELECT COUNT(*) AS n FROM members WHERE gid = ? AND role <> 'waiting'").bind(gid).first<{ n: number }>())!.n === 1
   if (leaving && alone) {
-    await db.batch(wipe(db, gid))
+    await bin(db, gid)
     return { ok: true }
   }
   const keep = them.role === "manager" && to !== "manager"
@@ -187,16 +192,48 @@ export async function setMember(db: Database, user: User, gid: string, pid: stri
   await db.batch([act, tick(db, gid), db.prepare(`UPDATE groups SET v = ${NOW} WHERE id = ?`).bind(gid, gid)])
   const after = await db.prepare("SELECT role FROM members WHERE gid = ? AND pid = ?").bind(gid, pid).first<{ role: Role }>()
   if ((after?.role ?? "remove") !== to) throw new Refused(409, "A group needs a manager. Make someone else a manager first.")
+  // The old link would let them straight back in.
+  if (to === "remove" && !leaving) await db.prepare("UPDATE groups SET invite = ? WHERE id = ? AND invite IS NOT NULL").bind(secret(16), gid).run()
   await note(db, gid, user.name, leaving ? "left" : to === "remove" ? "removed" : them.role === "waiting" ? "approved" : `made ${to}`, pid).run()
   return { ok: true }
 }
 
-const wipe = (db: Database, gid: string) => ["lines", "history", "members"].map((t) => db.prepare(`DELETE FROM ${t} WHERE gid = ?`).bind(gid)).concat(db.prepare("DELETE FROM groups WHERE id = ?").bind(gid), db.prepare("DELETE FROM clock WHERE scope = ?").bind(gid))
+const wipe = (db: Database, gid: string) => ["lines", "history", "members", "trash"].map((t) => db.prepare(`DELETE FROM ${t} WHERE gid = ?`).bind(gid)).concat(db.prepare("DELETE FROM groups WHERE id = ?").bind(gid), db.prepare("DELETE FROM clock WHERE scope = ?").bind(gid))
 
 export async function removeGroup(db: Database, user: User, gid: string) {
   await must(db, gid, user, true)
-  await db.batch(wipe(db, gid))
+  await bin(db, gid)
   return { ok: true }
+}
+
+const MONTH = 30 * 864e5
+type Gone = { gid: string; at: number; name: string; members: string }
+type Was = Pick<Member, "user" | "pid" | "role" | "at">
+/** Closes a group to everyone. Its managers can bring it back for 30 days. */
+async function bin(db: Database, gid: string) {
+  const g = (await row(db, gid))!
+  const members = (await db.prepare("SELECT user, pid, role, at FROM members WHERE gid = ?").bind(gid).all<Was>()).results
+  await db.batch([
+    db.prepare("INSERT OR REPLACE INTO trash (gid, at, name, members) VALUES (?, ?, ?, ?)").bind(gid, Date.now(), (JSON.parse(g.data) as Group).name, JSON.stringify(members)),
+    db.prepare("DELETE FROM members WHERE gid = ?").bind(gid),
+    db.prepare("UPDATE groups SET invite = NULL WHERE id = ?").bind(gid),
+  ])
+}
+const binned = async (db: Database, user: User) =>
+  (await db.prepare("SELECT * FROM trash WHERE at > ? AND instr(members, ?) > 0 ORDER BY at DESC").bind(Date.now() - MONTH, JSON.stringify(user.id)).all<Gone>()).results.map((g) => ({ ...g, members: JSON.parse(g.members) as Was[] }))
+export const trash = async (db: Database, user: User) => ({ trash: (await binned(db, user)).filter((g) => g.members.some((m) => m.user === user.id && m.role === "manager")).map(({ gid, at, name }) => ({ gid, at, name })) })
+export async function bringBack(db: Database, user: User, gid: string) {
+  const g = (await binned(db, user)).find((x) => x.gid === gid && x.members.some((m) => m.user === user.id && m.role === "manager"))
+  if (!g) throw new Refused(404, "This group can no longer be brought back.")
+  await db.batch([
+    ...g.members.map((m) => db.prepare("INSERT INTO members (gid, user, pid, role, at) VALUES (?, ?, ?, ?, ?)").bind(gid, m.user, m.pid, m.role, m.at)),
+    db.prepare("DELETE FROM trash WHERE gid = ?").bind(gid), tick(db, gid), db.prepare(`UPDATE groups SET v = ${NOW} WHERE id = ?`).bind(gid, gid), note(db, gid, user.name, "restored"),
+  ])
+  return { ok: true }
+}
+/** Called by the clock. */
+export async function emptyTrash(db: Database, now = Date.now()) {
+  for (const { gid } of (await db.prepare("SELECT gid FROM trash WHERE at < ? LIMIT 20").bind(now - MONTH).all<{ gid: string }>()).results) await db.batch(wipe(db, gid))
 }
 
 export async function history(db: Database, user: User, gid: string, before: number) {
@@ -215,6 +252,12 @@ export async function removeUser(db: Database, user: User) {
     if (!rest.length && m.role !== "waiting") { put.push(...wipe(db, m.gid)); continue }
     if (m.role === "manager" && !rest.some((x) => x.role === "manager")) put.push(db.prepare("UPDATE members SET role = 'manager' WHERE gid = ? AND user = ?").bind(m.gid, rest[0].user))
     put.push(tick(db, m.gid), db.prepare(`UPDATE groups SET v = ${NOW} WHERE id = ?`).bind(m.gid, m.gid), db.prepare("UPDATE lines SET author = NULL WHERE gid = ? AND author = ?").bind(m.gid, user.id), note(db, m.gid, user.name, "left", m.pid))
+  }
+  for (const g of await binned(db, user)) {
+    const rest = g.members.filter((m) => m.user !== user.id)
+    if (!rest.length) { put.push(...wipe(db, g.gid)); continue }
+    if (!rest.some((m) => m.role === "manager")) rest[0].role = "manager"
+    put.push(db.prepare("UPDATE trash SET members = ? WHERE gid = ?").bind(JSON.stringify(rest), g.gid), db.prepare("UPDATE lines SET author = NULL WHERE gid = ? AND author = ?").bind(g.gid, user.id))
   }
   for (const t of ["members", "mine", "sessions", "push"]) put.push(db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(user.id))
   put.push(db.prepare("DELETE FROM clock WHERE scope = ?").bind(user.id), db.prepare("DELETE FROM users WHERE id = ?").bind(user.id))

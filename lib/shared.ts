@@ -15,7 +15,7 @@ export function groupOnline(g: Group, pid: string): Group {
   return plain
 }
 export function lineOnline(l: Line, pid: string): Line {
-  const { v: _, mine: __, ...plain } = mapLine(l, swap(ME, pid))
+  const { v: _, mine: __, auto: ___, ...plain } = mapLine(l, swap(ME, pid))
   return plain
 }
 export function groupHere(g: Group, pid: string): Group {

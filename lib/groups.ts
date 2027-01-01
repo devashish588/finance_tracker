@@ -77,6 +77,21 @@ export const owedToMe = (groups: Group[], lines: Line[]) =>
     return g.type === "fest" ? k.owed[ME] - (g.holder === ME ? k.account : 0) : k.balance[ME]
   }))
 
+/** The same, as entries of my own, for when a group goes away: what I spent stays spent. */
+export const keptEntries = (g: Group, lines: Line[]): Entry[] => myEntries([g], lines).map(({ groupId: _, ...e }) => ({ ...e, id: `kept-${e.id.slice(2)}` }))
+
+/** The limit an expense counts towards: "Pandal advance" belongs to "Pandal". The longest name that fits wins. */
+export const limitFor = (g: Group, what: string) =>
+  (g.budgets ?? []).filter((b) => what.toLowerCase().includes(b.item.toLowerCase())).sort((a, b) => b.item.length - a.item.length)[0]
+
+/** Someone leaves, or comes back. Monthly bills stop counting them, and stop when they were the one paying. */
+export function setLeft(g: Group, id: string, left: boolean): Partial<Group> {
+  const people = g.people.map((p) => (p.id === id ? { ...p, left: left || undefined } : p))
+  if (!left) return { people }
+  const repeats = g.repeats.filter((r) => r.by !== id).map((r) => ({ ...r, split: Object.fromEntries(Object.entries(r.split).filter(([x]) => x !== id)) })).filter((r) => Object.keys(r.split).length)
+  return { people, repeats }
+}
+
 export const addMonths = (m: string, n: number) => onDay(Number(m.slice(0, 4)), Number(m.slice(5)) + n, 1).slice(0, 7)
 
 export function dueRepeats(g: Group, today: string): { group: Group; lines: Line[] } | null {
@@ -88,7 +103,7 @@ export function dueRepeats(g: Group, today: string): { group: Group; lines: Line
     for (;;) {
       const date = onDay(Number(next.slice(0, 4)), Number(next.slice(5)), r.day)
       if (date > today) break
-      lines.push({ id: `${r.id}-${next}`, gid: g.id, date, at: Date.parse(date), kind: "spend", amount: r.amount, what: r.what, by: r.by, split: r.split })
+      lines.push({ id: `${r.id}-${next}`, gid: g.id, date, at: Date.parse(date), kind: "spend", amount: r.amount, what: r.what, by: r.by, split: r.split, auto: true })
       next = addMonths(next, 1)
     }
     return { ...r, next }

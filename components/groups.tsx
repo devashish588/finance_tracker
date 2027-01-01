@@ -1,17 +1,17 @@
 "use client"
 
 import { t } from "@/lib/i18n"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { inr, newId, toPaise } from "@/lib/galla"
-import { addMonths, ledger, shares } from "@/lib/groups"
+import { addMonths, ledger, limitFor, setLeft, shares } from "@/lib/groups"
 import { drawSheet, monthName, monthsOf, pending, sheetFor } from "@/lib/picture"
 import { FUND, ME, type Group, type Line, type Repeat } from "@/lib/types"
 import { canEdit, canManage } from "@/lib/shared"
 import { call } from "@/lib/sync"
-import { problemText, useAccount } from "./account"
+import { problemText, signIn, useAccount } from "./account"
 import { MemberActions, Sharing } from "./online"
 import { useBackCloses, useGalla } from "./state"
-import { Ask, Back, dayName, Rupees, Panel } from "./ui"
+import { Ask, Back, dayName, Rupees, Panel, useOnce } from "./ui"
 import { saveFile } from "./you"
 
 const TYPES: [Group["type"], string, string][] = [
@@ -42,15 +42,15 @@ export function NewGroup() {
   const now = today.slice(0, 7)
   const [to, setTo] = useState(addMonths(now, 9))
   const names = [...new Set(who.split(/[,\n]/).map((x) => x.trim().slice(0, 40)).filter(Boolean))].filter((x) => x.toLowerCase() !== "you")
-  const create = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const once = useOnce()
+  const create = once(async () => {
     const fest = type === "fest"
     const g: Group = {
       id: newId(), name: name.trim(), type, people: [{ id: ME, name: "You" }, ...names.map((n) => ({ id: newId(), name: n }))], repeats: [], at: Date.now(),
       ...((fest || pot) && { holder: ME }), ...(fest && { monthly: toPaise(monthly), from: now, to }),
     }
     if (await save({ put: [["groups", g]] })) location.replace(`#group-${g.id}`)
-  }
+  })
   return (
     <main className="view plain">
       <Back title={t("Share with others")} />
@@ -93,7 +93,7 @@ function LineSheet({ g, start }: { g: Group; start: Draft }) {
   const [text, setText] = useState(start.amount ? String(start.amount / 100) : "")
   const [what, setWhat] = useState(start.what ?? "")
   const [by, setBy] = useState(start.by ?? ME)
-  const [to, setTo] = useState(start.to ?? (fest ? ME : active.find((p) => p.id !== ME)!.id))
+  const [to, setTo] = useState(start.to ?? (fest ? ME : active.find((p) => p.id !== ME)?.id ?? ME))
   const [date, setDate] = useState(start.date ?? today)
   const [month, setMonth] = useState(start.month ?? (g.to && today.slice(0, 7) > g.to ? g.to : today.slice(0, 7)))
   const even = !old?.split || new Set(Object.values(old.split)).size <= 1
@@ -116,8 +116,8 @@ function LineSheet({ g, start }: { g: Group; start: Draft }) {
     if (k === "give" && by === FUND) setBy(ME)
     if (k === "pay" && fest) setBy(FUND)
   }
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const once = useOnce()
+  const submit = once(async () => {
     if (repeat && kind === "spend") {
       // The first line is added at once if its day has come, and by itself every month after.
       const r: Repeat = { id: newId(), what: what.trim(), amount, by, split, day: Number(date.slice(8)), next: date.slice(0, 7) }
@@ -132,7 +132,7 @@ function LineSheet({ g, start }: { g: Group; start: Draft }) {
     }
     close()
     if (await save({ put: [["lines", l]] })) say(old ? t("Changed") : t("{0} added", [money(amount)]), () => save(old ? { put: [["lines", old]] } : { del: [["lines", l.id]] }))
-  }
+  })
   const remove = async () => {
     close()
     if (await save({ del: [["lines", old!.id]] })) say(t("Deleted"), () => save({ put: [["lines", old!]] }))
@@ -145,7 +145,7 @@ function LineSheet({ g, start }: { g: Group; start: Draft }) {
       </div>
     </div>
   )
-  const kinds: [Line["kind"], string][] = simple ? [["spend", "Spent"]] : fest ? [["spend", "Spent"], ["give", "Gave"], ["pay", "Repaid"]] : [["spend", "Spent"], ...(g.holder ? ([["give", "Into pot"]] as [Line["kind"], string][]) : []), ["pay", "Paid back"]]
+  const kinds: [Line["kind"], string][] = simple ? [["spend", "Spent"]] : fest ? [["spend", "Spent"], ["give", "Gave"], ["pay", "Repaid"]] : [["spend", "Spent"], ...(g.holder ? ([["give", "Into pot"]] as [Line["kind"], string][]) : []), ...(active.length > 1 ? ([["pay", "Paid back"]] as [Line["kind"], string][]) : [])]
   return (
     <Panel label={old ? t("Change line") : t("Add to {0}", [g.name])} onSubmit={submit} close={close} head={<div className="row">
         <div className="seg">{kinds.map(([v, n]) => <button type="button" key={v} aria-pressed={kind === v} onClick={() => pick(v)}>{t(n)}</button>)}</div>
@@ -177,7 +177,7 @@ function LineSheet({ g, start }: { g: Group; start: Draft }) {
           )}
         </div>
       )}
-      {kind === "spend" && g.type === "flat" && !old && (
+      {kind === "spend" && g.type === "flat" && !old && boss && (
         <label className="check" style={{ marginTop: 6 }}><span>{t("Add this every month")}<br /><small className="soft">{t("If it is also in your own Bills, delete it there so it counts once")}</small></span><input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} /></label>
       )}
       <label className="field"><span>{repeat ? t("First time") : t("Date")}</span><input type="date" value={date} max={repeat ? undefined : today} onChange={(e) => e.target.value && (repeat || e.target.value <= today) && setDate(e.target.value)} /></label>
@@ -194,13 +194,20 @@ function Settings({ g }: { g: Group }) {
   const [name, setName] = useState(g.name)
   const [add, setAdd] = useState("")
   const [ask, setAsk] = useState(false)
+  const [going, setGoing] = useState("")
   const [item, setItem] = useState("")
   const [limit, setLimit] = useState("")
   const [monthly, setMonthly] = useState(g.monthly ? String(g.monthly / 100) : "")
   const put = (x: Partial<Group>) => save({ put: [["groups", { ...g, ...x }]] })
   const mine = data.lines.filter((l) => l.gid === g.id)
   const used = (id: string) => g.holder === id || g.repeats.some((r) => r.by === id || id in r.split) || mine.some((l) => l.by === id || l.to === id || (l.split && id in l.split))
-  const out = (id: string) => put({ people: used(id) ? g.people.map((p) => (p.id === id ? { ...p, left: !p.left || undefined } : p)) : g.people.filter((p) => p.id !== id) })
+  const out = (id: string) => {
+    const p = g.people.find((x) => x.id === id)!
+    if (p.left) return put(setLeft(g, id, false))
+    if (used(id)) return setGoing(id)
+    put({ people: g.people.filter((x) => x !== p) })
+    say(t("{0} removed", [p.name]), () => put({ people: g.people }))
+  }
   const erase = async () => {
     setAsk(false)
     if (g.shared) {
@@ -231,12 +238,11 @@ function Settings({ g }: { g: Group }) {
   const fest = g.type === "fest"
   return (
     <Panel label={t("{0} settings", [g.name])} close={() => history.back()} head={<div className="row"><h1>{t("Settings")}</h1><button autoFocus style={{ fontWeight: 600 }} onClick={() => history.back()}>{t("Close")}</button></div>}>
-      <Sharing g={g} />
       {boss && <label className="field"><span>{t("Name")}</span><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== g.name && put({ name: name.trim() })} /></label>}
       <h2>{t("People")}</h2>
       <ul className="list">
         {g.people.map((p) => (
-          <li className="item" key={p.id}><span>{nameOf(g)(p.id)}{p.left && <small>{t("Left the group")}</small>}</span>{g.shared?.members.some((m) => m.pid === (p.id === ME ? g.shared!.pid : p.id)) ? <MemberActions g={g} id={p.id} /> : boss && p.id !== ME && p.id !== g.holder && <button style={{ fontWeight: 600 }} onClick={() => out(p.id)}>{p.left ? t("Bring back") : used(p.id) ? t("Has left") : t("Remove")}</button>}</li>
+          <li className="item" key={p.id}><span>{nameOf(g)(p.id)}{p.left && <small>{t("Left the group")}</small>}</span>{g.shared?.members.some((m) => m.pid === (p.id === ME ? g.shared!.pid : p.id)) ? <MemberActions g={g} id={p.id} /> : boss && p.id !== ME && p.id !== g.holder && <button style={{ fontWeight: 600 }} onClick={() => out(p.id)}>{p.left ? t("Bring back") : used(p.id) ? t("Mark as left") : t("Remove")}</button>}</li>
         ))}
       </ul>
       {boss && <>
@@ -274,7 +280,8 @@ function Settings({ g }: { g: Group }) {
       {g.shared && <button className="go calm" onClick={() => go(`history-${g.id}`)}>{t("Who changed what")}</button>}
       {g.shared && boss && g.shared.members.filter((m) => m.role === "manager").length > 1 && <button className="go calm" onClick={leave}>{t("Leave this group")}</button>}
       <button className="go risk" onClick={() => setAsk(true)}>{boss ? t("Delete this group") : t("Leave this group")}</button>
-      {ask && <Ask text={!boss ? t("Leave {0}? Your entries stay for the others.", [g.name]) : g.shared ? t("Delete {0} for everyone? All entries and the history go too. This cannot be undone.", [g.name]) : t("Delete {0} and its {1} lines? Your share also leaves your own spending.", [g.name, mine.length])} yes={boss ? t("Delete group") : t("Leave this group")} risk onYes={erase} onNo={() => setAsk(false)} />}
+      {going && <Ask text={t("Mark {0} as left? Their entries stay. Monthly bills stop counting them.", [nameOf(g)(going)])} yes={t("Mark as left")} onYes={() => { put(setLeft(g, going, true)); setGoing("") }} onNo={() => setGoing("")} />}
+      {ask && <Ask text={!boss ? t("Leave {0}? Your entries stay for the others, and your share stays in your own spending.", [g.name]) : g.shared ? t("Delete {0} for everyone? A manager can bring it back for 30 days, under You.", [g.name]) : t("Delete {0} and its {1} lines? Your share also leaves your own spending.", [g.name, mine.length])} yes={boss ? t("Delete group") : t("Leave this group")} risk onYes={erase} onNo={() => setAsk(false)} />}
     </Panel>
   )
 }
@@ -284,10 +291,17 @@ export function GroupPage({ id }: { id: string }) {
   const g = data.groups.find((x) => x.id === id)
   const now = today.slice(0, 7)
   const [month, setMonth] = useState(now)
-  const [sheet, setSheet] = useState<Draft | "settings" | "share" | "done" | null>(null)
+  const [sheet, setSheet] = useState<Draft | "settings" | "invite" | "share" | "done" | null>(null)
   const [owner, setOwner] = useState("")
   const [drawing, setDrawing] = useState(false)
   useBackCloses(sheet !== null, () => setSheet(null))
+  const { ready, account, again } = useAccount()
+  // The plus button at the bottom adds to the group that is open.
+  useEffect(() => {
+    const add = () => !g?.closed && setSheet((x) => x ?? {})
+    addEventListener("galla-add", add)
+    return () => removeEventListener("galla-add", add)
+  }, [g?.closed])
   if (!g) return <main className="view plain"><button className="back" onClick={back}>{t("Back")}</button><p>{t("This group is not on this phone.")}</p></main>
 
   const k = ledger(g, data.lines), name = nameOf(g), fest = g.type === "fest"
@@ -329,7 +343,7 @@ export function GroupPage({ id }: { id: string }) {
       <main className="view plain" inert={sheet !== null}>
         <div className="row"><button className="back" onClick={back}>{t("Back")}</button><button style={{ fontWeight: 600 }} onClick={() => setSheet("settings")}>{t("Settings")}</button></div>
         <h1>{g.name}</h1>
-        <p className="soft" style={{ marginTop: 4 }}>{t("{0}{1} people.", [g.closed ? t("Closed. ") : "", g.people.filter((p) => !p.left).length])}{" "}{fest ? t("{0} given, {1} spent", [money(k.collected), money(k.spent)]) : <GroupStatus g={g} />}</p>
+        <p className="soft" style={{ marginTop: 4 }}>{g.people.filter((p) => !p.left).length === 1 ? t("Only you so far.") : t("{0}{1} people.", [g.closed ? t("Closed. ") : "", g.people.filter((p) => !p.left).length])}{" "}{fest ? t("{0} given, {1} spent", [money(k.collected), money(k.spent)]) : <GroupStatus g={g} />}</p>
 
         {(fest || g.holder) && (
           <div className="card fill" style={{ marginTop: 12 }}>
@@ -337,8 +351,12 @@ export function GroupPage({ id }: { id: string }) {
           </div>
         )}
         {k.account < 0 && <p className="bad" style={{ marginTop: 8 }}>{t("More has gone out than came in. Check for a missing contribution.")}</p>}
+        {g.shared && account && again && <button className="card key warn" onClick={() => signIn(`/#group-${g.id}`)}><span>{t("Not updating on this phone")}<strong>{t("Sign in again")}</strong></span></button>}
         {!g.closed && <button className="go" onClick={() => setSheet({})}>{t("Add to {0}", [g.name])}</button>}
-        <button className="go calm" onClick={() => setSheet("share")}>{t("Share a summary picture")}</button>
+        <div className="pair">
+          {ready && boss && !g.closed && <button className="go calm" onClick={() => setSheet("invite")}>{t("Invite people")}</button>}
+          <button className="go calm" onClick={() => setSheet("share")}>{t("Send a summary")}</button>
+        </div>
 
         {fest ? (
           <>
@@ -347,7 +365,7 @@ export function GroupPage({ id }: { id: string }) {
                 <h2>{t("To repay, {0}", [money(k.toRepay)])}</h2>
                 <ul className="list">
                   {g.people.filter((p) => k.owed[p.id] > 0).map((p) => (
-                    <li className="item" key={p.id}><span>{name(p.id)}<small>{t("{0} from {1} own pocket", [money(k.owed[p.id]), p.id === ME ? t("your") : t("their")])}</small></span><button className="pill" hidden={!boss} disabled={k.account < k.owed[p.id]} onClick={() => settle(FUND, p.id, k.owed[p.id])}>{t("Settled")}</button></li>
+                    <li className="item" key={p.id}><span>{name(p.id)}<small>{t("{0} from {1} own pocket", [money(k.owed[p.id]), p.id === ME ? t("your") : t("their")])}</small></span><button className="pill" hidden={!boss} disabled={k.account < k.owed[p.id]} onClick={() => settle(FUND, p.id, k.owed[p.id])}>{t("Mark as repaid")}</button></li>
                   ))}
                 </ul>
                 <small className="soft">{t("{0}For part of it, press Add, then Repaid.", [g.people.some((p) => k.owed[p.id] > k.account) ? t("The account does not have enough for every repayment yet. ") : ""])}</small>
@@ -357,13 +375,13 @@ export function GroupPage({ id }: { id: string }) {
               <>
                 <h2>{t("Limits")}</h2>
                 {g.budgets!.map((b) => {
-                  const used = k.lines.reduce((a, l) => a + (l.kind === "spend" && l.what.trim().toLowerCase() === b.item.toLowerCase() ? l.amount : 0), 0)
+                  const used = k.lines.reduce((a, l) => a + (l.kind === "spend" && limitFor(g, l.what) === b ? l.amount : 0), 0)
                   return <div key={b.item} style={{ marginTop: 10 }}><div className="row num"><span>{b.item}</span><span className={used > b.amount ? "bad" : "soft"}>{used > b.amount ? t("{0} over", [money(used - b.amount)]) : t("{0} of {1}", [money(used), money(b.amount)])}</span></div><div className="meter"><i style={{ width: `${Math.min(100, (used / b.amount) * 100)}%`, background: used > b.amount ? "var(--bad)" : "var(--act)" }} /></div></div>
                 })}
               </>
             )}
             <h2>{t("Who has given")}</h2>
-            {g.monthly && boss ? <p className="soft"><small>{t("Tap an empty box when {0} comes in.{1}", [inr(g.monthly), late.length > 0 && t(" {0} {1} behind.", [late.length, late.length === 1 ? t("person is") : t("people are")])])}</small></p> : null}
+            {g.monthly && boss ? <p className="soft"><small>{t("Tap an empty box when {0} comes in.{1}", [money(g.monthly), late.length > 0 && t(" {0} {1} behind.", [late.length, late.length === 1 ? t("person is") : t("people are")])])}</small></p> : null}
             <div className="grid">
               <table>
                 <thead><tr><th scope="col">{t("Name")}</th>{monthsOf(g).map((m) => <th key={m} scope="col">{monthName(m)}</th>)}<th scope="col">{t("Total")}</th></tr></thead>
@@ -378,11 +396,12 @@ export function GroupPage({ id }: { id: string }) {
                           <td key={m}>
                             <button aria-label={`${name(p.id)}, ${monthName(m, true)}, ${sum ? money(sum) : t("nothing yet")}`} className={sum ? (sum >= (g.monthly ?? 0) ? "full" : "part") : m <= now && g.monthly ? "due" : ""}
                               disabled={!boss} onClick={async () => {
+                                if (sum && sum < (g.monthly ?? 0)) return setSheet({ kind: "give", by: p.id, month: m, amount: g.monthly! - sum })
                                 if (sum || !g.monthly || p.left) return setSheet(gifts[0] ?? { kind: "give", by: p.id, month: m })
                                 const l: Line = { id: newId(), gid: g.id, date: today, at: Date.now(), kind: "give", amount: g.monthly, by: p.id, what: monthName(m), month: m }
                                 if (await save({ put: [["lines", l]] })) say(t("{0} gave {1} for {2}", [name(p.id), money(l.amount), monthName(m)]), () => save({ del: [["lines", l.id]] }))
                               }}>
-                              {sum ? (sum % 100000 === 0 ? `${sum / 100000}k` : Math.round(sum / 100)).toLocaleString() : ""}
+                              {sum && data.settings.hide ? "•" : sum ? (sum % 100000 === 0 ? `${sum / 100000}k` : Math.round(sum / 100)).toLocaleString() : ""}
                             </button>
                           </td>
                         )
@@ -402,24 +421,23 @@ export function GroupPage({ id }: { id: string }) {
                 <button disabled={month >= now} onClick={() => setMonth(addMonths(month, 1))} aria-label={t("Month after")} className="pill">{t("After")}</button>
               </div>
             )}
-            {spends.length > 0 && (
-              <div className="grid" style={{ marginTop: 14 }}>
-                <table className="num">
-                  <thead><tr><th scope="col">{t("Who paid")}</th>{shown.map((p) => <th key={p.id} scope="col">{name(p.id)}</th>)}{g.holder && <th scope="col">{t("Pot")}</th>}</tr></thead>
-                  <tbody>
-                    {[...spends].reverse().map((l) => <tr key={l.id}><th scope="row">{l.what}</th>{[...shown.map((p) => p.id), ...(g.holder ? [FUND] : [])].map((x) => <td key={x} className={l.by === x ? "" : "none"}>{l.by === x ? plain(l.amount) : "–"}</td>)}</tr>)}
-                    <tr className="sum"><th scope="row">{t("Fair share")}</th>{shown.map((p) => <td key={p.id}>{plain(spends.reduce((a, l) => a + (shares(l.amount, l.split ?? {})[p.id] ?? 0), 0))}</td>)}{g.holder && <td />}</tr>
-                    <tr className="sum"><th scope="row">{g.type === "flat" ? t("Balance, all months") : t("Balance")}</th>{shown.map((p) => <td key={p.id}><b>{plain(k.balance[p.id])}</b></td>)}{g.holder && <td />}</tr>
-                  </tbody>
-                </table>
-              </div>
+            {k.spent > 0 && (
+              <>
+                <h2>{t("Who paid what")}</h2>
+                <ul className="list">
+                  {shown.map((p) => {
+                    const paid = k.paid[p.id] + k.gave[p.id], part = k.share[p.id], b = k.balance[p.id] // all months, so that it adds up to the balance
+                    return <li className="item" key={p.id}><span>{name(p.id)}<small>{t("Paid {0}, share {1}", [money(paid), money(part)])}</small></span><b className={b > 0 ? "in" : b < 0 ? "bad" : "soft"}>{!b ? t("Settled") : b > 0 ? t("gets {0}", [money(b)]) : t("owes {0}", [money(-b)])}</b></li>
+                  })}
+                </ul>
+                {g.holder && k.account > 0 && <small className="soft">{t("Whoever holds the pot owes what is in it.")}</small>}
+              </>
             )}
-            {spends.length > 0 && <small className="soft">{t("A minus sign means that person still has to pay.{0}", [g.holder && k.account > 0 && t(" Whoever holds the pot owes what is in it.")])}</small>}
             {k.lines.length > 0 && (
               <>
                 <h2>{t("Settle up")}</h2>
                 <ul className="list">
-                  {k.pays.map((p) => <li className="item" key={p.from + p.to}><span>{payLine(name(p.from), name(p.to), t("You"))}<small>{money(p.amount)}</small></span><button className="pill" onClick={() => settle(p.from, p.to, p.amount)}>{t("Paid")}</button></li>)}
+                  {k.pays.map((p) => <li className="item" key={p.from + p.to}><span>{payLine(name(p.from), name(p.to), t("You"))}<small>{money(p.amount)}</small></span><button className="pill" onClick={() => settle(p.from, p.to, p.amount)}>{t("Mark as paid")}</button></li>)}
                   {!k.pays.length && <li className="item"><b>{t("All settled. Nobody owes anything")}</b></li>}
                 </ul>
                 {k.pays.length > 0 && <small className="soft">{t("Paid only part? Press Add, then Paid back.")}</small>}
@@ -430,7 +448,9 @@ export function GroupPage({ id }: { id: string }) {
         <h2>{t("Every line")}</h2>
         <ul className="list">{page.map(line)}{!page.length && <li className="item soft">{k.lines.length ? t("Nothing this month") : fest ? t("Nothing yet. Start with who has given") : t("Nothing yet. Add the first expense")}</li>}</ul>
       </main>
-      {sheet === "settings" ? <Settings g={g} /> : sheet === "share" || sheet === "done" ? (
+      {sheet === "settings" ? <Settings g={g} /> : sheet === "invite" ? (
+        <Panel label={t("Invite people")} close={() => history.back()} head={<div className="row"><h1>{t("Invite people")}</h1><button autoFocus style={{ fontWeight: 600 }} onClick={() => history.back()}>{t("Close")}</button></div>}><Sharing g={g} /></Panel>
+      ) : sheet === "share" || sheet === "done" ? (
         <Panel label={t("Share a summary picture")} onSubmit={(e) => { e.preventDefault(); share() }} close={() => history.back()} head={<div className="row"><h1>{t("Share a picture")}</h1><button type="button" style={{ fontWeight: 600 }} onClick={() => history.back()}>{t("Close")}</button></div>}>
           <p className="soft" style={{ marginTop: 8 }}>{t("It shows names and amounts to everyone you send it to.")}</p>
           <label className="field"><span>{t("Your name in the picture")}</span><input value={owner} maxLength={40} onChange={(e) => setOwner(e.target.value)} placeholder={t("Me")} /></label>

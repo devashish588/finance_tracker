@@ -54,8 +54,9 @@ export function parseBackup(file: string): Data {
   const s = d?.settings
   const sound =
     d?.app === "galla" && (d.version === 1 || d.version === 2) && s && typeof s === "object" &&
-    list(d.entries, (e) => date(e.date) && ["out", "in", "save", "adjust"].includes(e.kind as string) && (e.kind === "adjust" ? money(e.amount) : positive(e.amount)) && text(e.cat) && maybe(e.note, text) && maybe(e.goalId, id) && positive(e.at)) &&
-    list(d.bills, (b) => text(b.name) && positive(b.amount) && between(b.day, 1, 31) && date(b.from) && maybe(b.until, date) && (b.every === "month" || (b.every === "year" && between(b.month, 1, 12)))) &&
+    list(d.entries, (e) => date(e.date) && ["out", "in", "save", "adjust"].includes(e.kind as string) && (e.kind === "adjust" ? money(e.amount) : positive(e.amount)) && text(e.cat) && maybe(e.note, text) && maybe(e.goalId, id) && positive(e.at) &&
+      maybe(e.then, (x) => !!x && date((x as Row).from) && between((x as Row).payday, 1, 31) && positive((x as Row).income) && positive((x as Row).save) && positive((x as Row).aside))) &&
+    list(d.bills, (b) => text(b.name) && positive(b.amount) && between(b.day, 1, 31) && date(b.from) && maybe(b.until, date) && maybe(b.ended, (x) => typeof x === "boolean") && (b.every === "month" || (b.every === "year" && between(b.month, 1, 12)))) &&
     list(d.goals, (g) => text(g.name) && positive(g.target) && positive(g.start) && maybe(g.done, (x) => typeof x === "boolean")) &&
     between(s.payday, 1, 31) && positive(s.income) && positive(s.save) && /^#[0-9a-f]{6}$/i.test(s.wall) &&
     Array.isArray(s.cats) && s.cats.every((c: unknown) => text(c, 40)) && typeof s.hide === "boolean" && date(s.cycle) &&

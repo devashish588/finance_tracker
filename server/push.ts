@@ -160,7 +160,7 @@ export async function tick(db: Database, env: Env, site: string, now = Date.now(
       return { url: "/#bills", tag: "bills", title: due.length === 1 ? due[0].name : say(p.lang, "{0} bills tomorrow", [due.length]), body: due.length > 1 ? `${due.map((b) => b.name).join(", ")}${hide ? "" : `. ${total}`}` : hide ? say(p.lang, "Due tomorrow") : say(p.lang, "{0} is due tomorrow", [total]) }
     }])
     if (p.nudge !== null && hour >= p.nudge && hour < p.nudge + 3 && p.nudged !== day) jobs.push(["nudged", async () => {
-      const some = await db.prepare("SELECT 1 AS x FROM mine WHERE user = ? AND store = 'entries' AND data IS NOT NULL AND json_extract(data, '$.date') = ? LIMIT 1").bind(p.user, day).first()
+      const some = await db.prepare("SELECT 1 AS x FROM mine WHERE user = ? AND store = 'entries' AND data IS NOT NULL AND json_extract(data, '$.date') = ? UNION ALL SELECT 1 FROM lines WHERE gid IN (SELECT gid FROM members WHERE user = ?) AND author = ? AND data IS NOT NULL AND json_extract(data, '$.date') = ? LIMIT 1").bind(p.user, day, p.user, p.user, day).first()
       return some ? null : { url: "/#home", tag: "nudge", title: say(p.lang, "Anything to add today?"), body: say(p.lang, "It takes a few seconds, and keeps your daily number right.") }
     }])
     for (const [mark, words] of jobs) {

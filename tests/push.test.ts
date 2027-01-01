@@ -177,6 +177,13 @@ it("tells only managers that someone is waiting, and nothing to the one who wait
   await add("dev", line("x", { by: "dev" }))
   expect(sent.length).toBe(2)
 })
+it("does not ask someone who already added to a group that day", async () => {
+  await family()
+  await db().prepare("UPDATE push SET nudge = 21, bills = 0").run()
+  await add("mama", line("n", { date: "2027-01-11" }))
+  sent = []
+  expect((await tick(db(), env, SITE, india("2027-01-11T21:00"))).sent).toBe(2)
+})
 it("leaves no address behind when an account is deleted", async () => {
   await person("dev")
   await call("dev", "POST", "push", want({ sub: browser("dev").sub, bills: true }))

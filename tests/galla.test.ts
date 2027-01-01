@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addDays, catchUp, cycle, dueDates, forecast, inr, pace, plan, rollover, summary, toPaise } from "../lib/galla"
+import { addDays, carried, catchUp, cycle, dueDates, forecast, inr, pace, plan, rollover, summary, toPaise, typed } from "../lib/galla"
 import type { Bill, Data, Entry } from "../lib/types"
 
 const R = 100
@@ -156,4 +156,63 @@ it("formats and reads rupees exactly", () => {
   expect(toPaise("0.1") + toPaise("0.2")).toBe(30)
   expect(toPaise("1,234.5")).toBe(123450)
   expect(toPaise("abc")).toBe(0)
+})
+
+describe("a new month", () => {
+  const feb = "2027-02-01"
+  const turn = (d: Data, today = feb) => {
+    const r = rollover(d, today)!
+    return { ...d, entries: [...d.entries, r.entry!], settings: { ...d.settings, ...r.settings } }
+  }
+  const left = (d: Data, today = feb) => summary({ ...d, entries: carried(d.entries) }, today).left / R
+  const jan = () => data({ entries: [e("2027-01-09", "out", 21000)] })
+  it("writes the same entry from two phones, even when one had not heard of a late expense", () => {
+    const d = jan(), late = e("2027-01-30", "out", 1000)
+    const one = turn(d), two = turn({ ...d, entries: [...d.entries, late] })
+    const ids = [one, two].map((x) => x.entries.at(-1)!)
+    expect(ids[0].id).toBe(ids[1].id)
+    for (const carry of ids) expect(left({ ...one, entries: [...d.entries, late, carry] })).toBe(31000 + 9000)
+  })
+  it("follows entries from last month that are added, changed or deleted later, through several months", () => {
+    let d = turn(jan())
+    expect(left(d)).toBe(41000)
+    d = { ...d, entries: [...d.entries, e("2027-01-31", "out", 5000)] }
+    expect(left(d)).toBe(36000)
+    d = turn({ ...d, entries: carried(d.entries) }, "2027-03-01")
+    expect(left(d, "2027-03-01")).toBe(67000)
+    d = { ...d, entries: d.entries.filter((x) => x.amount !== 21000 * R) }
+    expect(left(d, "2027-03-01")).toBe(88000)
+  })
+  it("takes a salary entered late for last month instead of the usual one, not on top", () => {
+    const d = turn(jan())
+    expect(left({ ...d, entries: [...d.entries, e("2027-01-05", "in", 33000, "Salary")] })).toBe(43000)
+  })
+  it("is not changed by a later plan, or by a bill that is stopped", () => {
+    const rent = bill({ amount: 9000 * R })
+    const d = turn({ ...jan(), bills: [rent] })
+    expect(left(d)).toBe(31000 - 9000 + 1000)
+    expect(left({ ...d, bills: [], settings: { ...d.settings, income: 50000 * R, save: 1000 * R } })).toBe(50000 - 1000 + 1000)
+  })
+})
+describe("counting what is really there", () => {
+  const diff = (d: Data, today: string, have: number) => catchUp(d, today, have * R).entries.map((x) => x.amount / R)
+  it("knows a salary that came early for next month", () => {
+    const d = data({ entries: [e("2027-01-05", "out", 30000), e("2027-01-30", "in", 42000, "Salary")] })
+    expect(diff(d, "2027-01-30", 43000)).toEqual([])
+  })
+  it("leaves money saved for a yearly bill alone", () => {
+    const d = data({ bills: [bill({ every: "year", month: 12, day: 20, amount: 12000 * R, from: "2027-01-10" })] })
+    expect(diff(d, "2027-01-16", 31000)).toEqual([])
+    expect(summary(d, "2027-01-16").left).toBe(30000 * R)
+    expect(summary(d, "2027-05-16").kept).toBe(5000 * R)
+  })
+})
+it("saves up a yearly bill in the months there are", () => {
+  const d = data({ bills: [bill({ every: "year", month: 3, day: 10, amount: 12000 * R, from: "2027-01-10" })] })
+  expect(["2027-01-16", "2027-02-16", "2027-03-05", "2027-04-05"].map((x) => summary(d, x).yearly / R)).toEqual([4000, 4000, 4000, 1000])
+  expect(summary(d, "2027-03-05").upcoming.map((x) => x.date)).toEqual(["2027-03-10"])
+  expect([summary(d, "2027-03-05").kept, summary(d, "2027-03-11").kept].map((x) => x / R)).toEqual([12000, 0])
+})
+it("keeps typed amounts to one number", () => {
+  expect(["1.5.2", "1,250", "₹12.345", "abc", "."].map(typed)).toEqual(["1.52", "1,250", "12.34", "", "."])
 })

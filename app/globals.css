@@ -172,8 +172,8 @@ dialog { border: 0; border-radius: 26px; padding: 22px; max-width: min(360px, ca
 .grid td button:active { transform: scale(.88); } .grid td:has(button) { padding: 3px; }
 .grid .full { background: var(--ink); color: var(--bg); border-color: var(--ink); } .grid .part { background: var(--tint); border-color: var(--ink); } .grid .due { border-style: dashed; border-color: var(--ink); }
 .over > .go, .over > .field { flex: none; }
-/* A message must never cover the buttons of an open sheet. */
-.app:has(.over) .toast { display: none; }
+/* A message must never cover the buttons of an open panel, so it moves to the top. */
+.app:has(.over) .toast { inset: calc(10px + var(--top)) 14px auto; z-index: 9; }
 .grid tr > :last-child { padding-right: 20px; }
 .plainbtn { margin-top: 6px; font-weight: 600; }
 .app dialog .go { margin-top: 16px; }
@@ -227,3 +227,14 @@ dialog { border: 0; border-radius: 26px; padding: 22px; max-width: min(360px, ca
 .hello .field input, .hello .field select { border-color: transparent; }
 .clay { width: 128px; height: auto; display: block; margin-left: -12px; }
 .card strong.num { line-height: 42px; margin: 2px 0; }
+
+.over:focus { outline: 0; }
+.pair { display: flex; gap: 8px; } .pair .go { flex: 1; }
+.fold { border-bottom: 1px solid var(--line); } .fold summary { display: flex; justify-content: space-between; align-items: center; min-height: 56px; cursor: pointer; list-style: none; } .fold summary::-webkit-details-marker { display: none; }
+.fold .chev { transition: transform .3s var(--out); } .fold[open] .chev { transform: rotate(90deg); } .fold[open] { padding-bottom: 20px; }
+.sws .more { width: auto; padding: 0 14px; background: var(--tint); border: 0; font-weight: 600; }
+.grid td button { min-height: 44px; }
+.item .pill { max-width: 50%; line-height: 1.2; }
+/* Big text from the phone's settings: names may shrink or wrap, never overlap. */
+.tabs button { font-size: clamp(11px, 14px, 3.9vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tabs .plus { overflow: visible; }
+.grab .row { flex-wrap: wrap; } .grab .seg { flex-wrap: wrap; } .opt3 button, .goal b { overflow-wrap: anywhere; }
