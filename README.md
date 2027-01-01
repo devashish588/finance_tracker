@@ -3,7 +3,7 @@
 A free money app for your phone. It shows what you can spend today, and the day your money runs out.
 
 - No sign-up, no ads. Everything stays on your device.
-- Works offline and installs to the home screen.
+- Works offline, and an Install button puts it on the home screen.
 - Bills, loans and yearly costs are set aside before your daily number.
 - A month plan that starts from how you really spend.
 - Goal pots you fill and then break.

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import type { ReactNode } from "react"
 import "@fontsource-variable/anek-latin/wdth.css"
+import { catchInstall } from "@/lib/install-script"
 import "./globals.css"
 
 export const metadata: Metadata = {
@@ -14,7 +15,10 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en-IN" suppressHydrationWarning>
-      <body>{children}</body>
+      <body>
+        <script dangerouslySetInnerHTML={{ __html: catchInstall }} />
+        {children}
+      </body>
     </html>
   )
 }

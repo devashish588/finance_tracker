@@ -6,6 +6,7 @@ import { parseBackup, toBackup, toCsv } from "@/lib/backup"
 import { owedToMe } from "@/lib/groups"
 import { eraseAll } from "@/lib/store"
 import type { Data } from "@/lib/types"
+import { InstallButton } from "./install"
 import { useGalla } from "./state"
 import { Ask, Back, Rupees, Swatches, wallName } from "./ui"
 
@@ -58,6 +59,7 @@ export function You() {
   return (
     <main className="view plain">
       <h1>You</h1>
+      <InstallButton className="go" />
       <h2>Colour, <span className="soft">{wallName(s.wall)}</span></h2>
       <Swatches value={s.wall} onPick={(wall) => save({}, { wall })} />
       <h2>Money</h2>

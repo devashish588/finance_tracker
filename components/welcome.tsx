@@ -6,6 +6,7 @@ import { DEFAULT_CATS } from "@/lib/backup"
 import { importOld } from "@/lib/store"
 import type { Data } from "@/lib/types"
 import { HALDI, paintWall } from "@/lib/wall"
+import { InstallButton } from "./install"
 import { PotArt, Rupees, Swatches, wallName } from "./ui"
 
 export function Welcome({ done }: { done: (d: Data) => Promise<boolean> }) {
@@ -70,6 +71,7 @@ export function Welcome({ done }: { done: (d: Data) => Promise<boolean> }) {
       )}
       <div style={{ height: 24, flex: "none" }} />
       <button className="go" disabled={busy || (step === 2 && have === "")}>{step === 2 ? "Show my daily number" : "Next"}</button>
+      {step === 0 && <InstallButton className="plainbtn" />}
       {step > 0 && <button type="button" style={{ marginTop: 6, fontWeight: 600 }} onClick={() => setStep(step - 1)}>Back</button>}
     </form>
   )
