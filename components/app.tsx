@@ -9,13 +9,14 @@ import { Forecast } from "./forecast"
 import { Goals } from "./goals"
 import { Home } from "./home"
 import { Plan } from "./plan"
-import { GallaProvider, go, useView, WithEdit } from "./state"
+import { GroupPage, NewGroup } from "./groups"
+import { GallaProvider, go, useBackCloses, useView, WithEdit } from "./state"
 import { PotArt } from "./ui"
 import { Fix, You } from "./you"
 import { Welcome } from "./welcome"
 
 const TABS = [["home", "Home"], ["activity", "Activity"], ["+", ""], ["goals", "Goals"], ["you", "You"]]
-const PARENT: Record<string, string> = { forecast: "home", plan: "home", bills: "you", fix: "you" }
+const PARENT: Record<string, string> = { forecast: "home", plan: "home", bills: "you", fix: "you", newgroup: "home" }
 
 function keepForOffline() {
   if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return
@@ -26,19 +27,13 @@ function Shell({ toast }: { toast: React.ReactNode }) {
   const view = useView()
   const [sheet, setSheet] = useState<Partial<Entry> | null>(null)
   const edit = useCallback((e: Partial<Entry>) => setSheet(e), [])
-  const tab = PARENT[view] ?? view
+  const group = view.startsWith("group-") ? view.slice(6) : ""
+  const tab = group ? "home" : PARENT[view] ?? view
   useEffect(() => {
     navigator.storage?.persist?.().catch(() => {})
   }, [])
-  // The phone's back button closes the sheet instead of leaving the page.
   const open = sheet !== null
-  useEffect(() => {
-    if (!open) return
-    history.pushState(null, "")
-    const close = () => setSheet(null)
-    addEventListener("popstate", close)
-    return () => removeEventListener("popstate", close)
-  }, [open])
+  useBackCloses(open, () => setSheet(null))
   const close = (then?: string) => {
     setSheet(null)
     history.back()
@@ -48,7 +43,7 @@ function Shell({ toast }: { toast: React.ReactNode }) {
     <WithEdit edit={edit}>
       <div className="app">
         <div inert={open} style={{ display: "contents" }}>
-          <Home hidden={!(view in PARENT) && !["activity", "goals", "you"].includes(view) ? false : true} />
+          <Home hidden={!!group || view in PARENT || ["activity", "goals", "you"].includes(view)} />
           {view === "activity" && <Activity />}
           {view === "goals" && <Goals />}
           {view === "you" && <You />}
@@ -56,6 +51,8 @@ function Shell({ toast }: { toast: React.ReactNode }) {
           {view === "plan" && <Plan />}
           {view === "bills" && <Bills />}
           {view === "fix" && <Fix />}
+          {view === "newgroup" && <NewGroup />}
+          {group && <GroupPage key={group} id={group} />}
           <nav className="tabs" aria-label="Galla">
             {TABS.map(([v, name]) =>
               v === "+" ? (

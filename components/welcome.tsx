@@ -22,7 +22,7 @@ export function Welcome({ done }: { done: (d: Data) => Promise<boolean> }) {
     const today = todayStr()
     const old = await importOld().catch(() => ({ entries: [], goals: [] }))
     const d: Data = {
-      ...old, bills: [],
+      ...old, bills: [], groups: [], lines: [],
       settings: { payday, income: toPaise(income), save: 0, wall, cats: DEFAULT_CATS, hide: false, cycle: cycle(today, payday).start, ask: true },
     }
     const start = catchUp(d, today, toPaise(have))

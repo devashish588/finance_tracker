@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { addDays, daysBetween, forecast, pace, summary } from "@/lib/galla"
 import { EntryRow } from "./activity"
+import { GroupStatus } from "./groups"
 import { useGalla } from "./state"
 import { PotArt, reduced, Roll, shortDate } from "./ui"
 
@@ -92,6 +93,18 @@ export function Home({ hidden }: { hidden: boolean }) {
         <ul className="list">
           {todays.map((e) => <EntryRow key={e.id} e={e} />)}
           {!todays.length && <li className="item soft">Nothing yet. Press + when you spend</li>}
+        </ul>
+        <h2>Shared with others</h2>
+        <ul className="list">
+          {data.groups.filter((g) => !g.closed).map((g) => (
+            <li key={g.id}>
+              <button className="item" onClick={() => go(`group-${g.id}`)}><span>{g.name}<small><GroupStatus g={g} /></small></span><b>Open</b></button>
+            </li>
+          ))}
+          <li><button className="item" onClick={() => go("newgroup")}><span>{data.groups.length ? "New trip, flat or festival" : "Start a trip, flat or festival"}<small>Who paid for what, and who owes whom</small></span><b>Start</b></button></li>
+          {data.groups.some((g) => g.closed) && data.groups.filter((g) => g.closed).map((g) => (
+            <li key={g.id}><button className="item soft" onClick={() => go(`group-${g.id}`)}><span>{g.name}<small>Closed</small></span><b>Open</b></button></li>
+          ))}
         </ul>
         {s.upcoming.length > 0 && (
           <>

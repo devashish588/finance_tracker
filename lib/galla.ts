@@ -11,7 +11,7 @@ export const daysBetween = (a: string, b: string) => Math.round((utc(b) - utc(a)
 export const newId = () => crypto.randomUUID()
 
 /** Date for `day` in a month, where month may run past 1-12. */
-function onDay(y: number, m: number, day: number) {
+export function onDay(y: number, m: number, day: number) {
   const first = new Date(Date.UTC(y, m - 1, 1))
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
   return ymd(first.getUTCFullYear(), first.getUTCMonth() + 1, Math.min(day, last))

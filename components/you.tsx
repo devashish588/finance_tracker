@@ -3,12 +3,13 @@
 import { useRef, useState } from "react"
 import { catchUp, cycle, keepLeft, summary, toPaise } from "@/lib/galla"
 import { parseBackup, toBackup, toCsv } from "@/lib/backup"
+import { owedToMe } from "@/lib/groups"
 import { eraseAll } from "@/lib/store"
 import type { Data } from "@/lib/types"
 import { useGalla } from "./state"
 import { Ask, Back, Rupees, Swatches, wallName } from "./ui"
 
-async function saveFile(name: string, text: string, type: string) {
+export async function saveFile(name: string, text: string | Blob, type: string) {
   const file = new File([text], name, { type })
   // On phones the share sheet can send it to Drive, WhatsApp or Files.
   if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
@@ -28,7 +29,7 @@ async function saveFile(name: string, text: string, type: string) {
 }
 
 export function You() {
-  const { data, today, save, replace, say, go } = useGalla()
+  const { data, raw, today, save, replace, say, go } = useGalla()
   const s = data.settings
   const picker = useRef<HTMLInputElement>(null)
   const [cat, setCat] = useState("")
@@ -49,7 +50,7 @@ export function You() {
     }
   }
   const backup = async () => {
-    if (await saveFile(`galla-${today}.json`, toBackup(data), "application/json")) save({}, { backupAt: Date.now() })
+    if (await saveFile(`galla-${today}.json`, toBackup(raw), "application/json")) save({}, { backupAt: Date.now() })
   }
   const link = (title: string, small: string, run: () => void) => (
     <li><button className="item" onClick={run}><span>{title}<small>{small}</small></span><b>Open</b></button></li>
@@ -85,7 +86,7 @@ export function You() {
       <button className="go calm" onClick={() => picker.current!.click()}>Restore a backup</button>
       <input ref={picker} type="file" accept=".json,application/json" hidden onChange={(e) => { restore(e.target.files?.[0]); e.target.value = "" }} />
       <button className="go calm" onClick={() => saveFile(`galla-${today}.csv`, `\ufeff${toCsv(data.entries)}`, "text/csv")}>Export for Excel</button>
-      <button className="go risk" onClick={() => setAsk({ text: "Delete every entry, bill and goal from this phone? This cannot be undone.", yes: "Delete everything", risk: true, run: async () => { await eraseAll(); location.replace("/") } })}>Delete everything</button>
+      <button className="go risk" onClick={() => setAsk({ text: "Delete every entry, bill, goal and group from this phone? This cannot be undone.", yes: "Delete everything", risk: true, run: async () => { await eraseAll(); location.replace("/") } })}>Delete everything</button>
       {ask && <Ask text={ask.text} yes={ask.yes} risk={ask.risk} onYes={() => { setAsk(null); ask.run() }} onNo={() => setAsk(null)} />}
     </main>
   )
@@ -96,11 +97,13 @@ export function Fix() {
   const { data, today, save, say, go, money } = useGalla()
   const [text, setText] = useState("")
   const s = summary(data, today)
-  const expected = s.left + s.upcomingTotal
-  const actual = toPaise(text)
-  const diff = actual - expected
+  const owed = owedToMe(data.groups, data.lines)
+  const expected = s.left + s.upcomingTotal - owed
+  const inHand = toPaise(text)
+  const actual = inHand + owed
+  const diff = inHand - expected
   const unpaid = catchUp(data, today, actual).settings.counted
-  const entered = text !== "" && (actual > 0 || /^0+$/.test(text))
+  const entered = text !== "" && (inHand > 0 || /^0+$/.test(text))
   const use = async () => {
     const { entries: add, settings } = catchUp(data, today, actual)
     const old = { ask: data.settings.ask, counted: data.settings.counted }
@@ -114,7 +117,7 @@ export function Fix() {
       <p className="soft" style={{ marginTop: 6 }}>Count your bank, UPI wallets and cash together. Leave out money you have put in savings.</p>
       <Rupees big label="I have" value={text} onChange={setText} />
       <p style={{ marginTop: 12 }} aria-live="polite">
-        Galla expected {money(expected)}.{" "}
+        Galla expected {money(expected)}.{owed > 0 ? ` Another ${money(owed)} is coming back from your groups.` : owed < 0 ? ` That includes ${money(-owed)} you hold or owe in your groups.` : ""}{" "}
         {entered && (diff === 0 ? "It matches." : diff > 0 ? `You have ${money(diff)} more, so it will be added.` : data.settings.ask || unpaid ? "Galla will start from your number, and add your salary when you enter it." : `${money(-diff)} went unrecorded. It will be spread over the days since your last entry, so your pace stays honest.`)}
       </p>
       <button className="go" disabled={!entered} onClick={use}>Use my number</button>

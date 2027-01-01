@@ -2,14 +2,18 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { inr, inr0, rollover, todayStr } from "@/lib/galla"
-import { channel, load, replaceAll, write, type Change } from "@/lib/store"
+import { dueRepeats, myEntries } from "@/lib/groups"
+import { channel, load, replaceAll, ROWS, write, type Change } from "@/lib/store"
 import type { Data, Entry, Settings } from "@/lib/types"
 import { paintWall } from "@/lib/wall"
 import type { Pot } from "./pot"
 
 type Toast = { text: string; undo?: () => void }
 type Ctx = {
+  /** What is saved, plus my share of group spending among the entries. */
   data: Data
+  /** Exactly what is saved. */
+  raw: Data
   today: string
   /** Saves changes to records and, optionally, settings. */
   save(change: Change, settings?: Partial<Settings>): Promise<boolean>
@@ -28,7 +32,7 @@ export const useGalla = () => useContext(Context)!
 
 const withChange = (d: Data, { put = [], del = [] }: Change, settings?: Partial<Settings>): Data => {
   const next = { ...d, settings: { ...d.settings, ...settings } } as Data
-  for (const s of ["entries", "bills", "goals"] as const) {
+  for (const s of ROWS) {
     const gone = new Set([...del.filter(([x]) => x === s).map(([, id]) => id), ...put.filter(([x]) => x === s).map(([, r]) => r.id)])
     if (gone.size) (next[s] as { id: string }[]) = [...d[s].filter((r) => !gone.has(r.id)), ...put.filter(([x]) => x === s).map(([, r]) => r)]
   }
@@ -58,12 +62,13 @@ const back = () => {
 }
 
 export function GallaProvider({ children, welcome, splash }: { children: (toast: ReactNode) => ReactNode; welcome: (done: (d: Data) => Promise<boolean>) => ReactNode; splash: (error: boolean) => ReactNode }) {
-  const [data, setData] = useState<Data | null | undefined>()
+  const [raw, setData] = useState<Data | null | undefined>()
+  const data = useMemo(() => raw && { ...raw, entries: [...raw.entries, ...myEntries(raw.groups, raw.lines)] }, [raw])
   const [error, setError] = useState(false)
   const [today, setToday] = useState(todayStr)
   const [toast, setToast] = useState<Toast | null>(null)
-  const latest = useRef(data)
-  latest.current = data
+  const latest = useRef(raw)
+  latest.current = raw
   const pot = useRef<Pot | null>(null)
 
   const refresh = useCallback(async () => {
@@ -128,6 +133,10 @@ export function GallaProvider({ children, welcome, splash }: { children: (toast:
   useEffect(() => {
     const r = data && rollover(data, today)
     if (r) save({ put: r.entry ? [["entries", r.entry]] : [] }, r.settings)
+    else for (const g of data?.groups ?? []) {
+      const due = dueRepeats(g, today)
+      if (due) save({ put: [["groups", due.group], ...due.lines.map((l) => ["lines", l] as ["lines", typeof l])] })
+    }
   }, [data, today, save])
 
   const wall = data?.settings.wall
@@ -139,8 +148,8 @@ export function GallaProvider({ children, welcome, splash }: { children: (toast:
 
   const hide = data?.settings.hide
   const value = useMemo(
-    () => data && { data, today, save, replace, money: (p: number) => (hide ? "₹•••" : inr(p)), money0: (p: number) => (hide ? "₹•••" : inr0(p)), say, pot, go, back, edit: () => {} },
-    [data, today, save, replace, hide, say],
+    () => data && raw && { data, raw, today, save, replace, money: (p: number) => (hide ? "₹•••" : inr(p)), money0: (p: number) => (hide ? "₹•••" : inr0(p)), say, pot, go, back, edit: () => {} },
+    [data, raw, today, save, replace, hide, say],
   )
   const note = toast && (
     <div className="toast" role="status" key={toast.text}>
@@ -160,6 +169,19 @@ export function GallaProvider({ children, welcome, splash }: { children: (toast:
   if (error || data === undefined) return splash(error)
   if (!value) return welcome(replace)
   return <Context.Provider value={value}>{children(note)}</Context.Provider>
+}
+
+/** Lets the phone's back button close a sheet. Close it yourself with history.back(). */
+export function useBackCloses(open: boolean, onClose: () => void) {
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    if (!open) return
+    history.pushState(null, "")
+    const run = () => close.current()
+    addEventListener("popstate", run)
+    return () => removeEventListener("popstate", run)
+  }, [open])
 }
 
 /** Adds the sheet opener, which lives in the app shell. */

@@ -8,6 +8,8 @@ const sample: Data = {
   entries: [{ id: "a", date: "2027-01-02", kind: "out", amount: 12050, cat: "Food", note: '=SUM("x")', at: 1 }],
   bills: [{ id: "b", name: "Rent", amount: 100, every: "month", day: 31, from: "2027-01-01" }],
   goals: [{ id: "g", name: "Goa", target: 300, start: 0 }],
+  groups: [{ id: "t", name: "Flat", type: "flat", people: [{ id: "me", name: "You" }, { id: "r", name: "Ram" }], repeats: [], at: 1 }],
+  lines: [{ id: "l", gid: "t", date: "2027-01-02", at: 1, kind: "spend", amount: 500, what: "Milk", by: "r", split: { me: 1, r: 1 } }],
   settings: { payday: 1, income: 5, save: 1, wall: "#f7b500", cats: ["Food"], hide: false, cycle: "2027-01-01" },
 }
 
@@ -41,8 +43,15 @@ describe("backup", () => {
     ["fractional paise", toBackup(sample).replace("12050", "120.5")],
     ["a bad date", toBackup(sample).replace("2027-01-02", "soon")],
     ["a bad colour", toBackup(sample).replace("#f7b500", "url(x)")],
+    ["a line by an unknown person", toBackup(sample).replace('"by":"r"', '"by":"ghost"')],
+    ["a share for an unknown person", toBackup(sample).replace('"split":{"me":1', '"split":{"ghost":1')],
+    ["a line of a missing group", toBackup(sample).replace('"gid":"t"', '"gid":"x"')],
     ["repeated ids", toBackup({ ...sample, entries: [sample.entries[0], sample.entries[0]] })],
   ])("rejects %s", (_, file) => expect(() => parseBackup(file)).toThrow("nothing was changed"))
+  it("still reads version 1 backups", () => {
+    const { groups: _, lines: __, ...one } = sample
+    expect(parseBackup(JSON.stringify({ app: "galla", version: 1, ...one }))).toEqual({ ...one, groups: [], lines: [] })
+  })
   it("keeps spreadsheet formulas from running", () => {
     expect(toCsv(sample.entries).split("\r\n")[1]).toBe(`2027-01-02,Spent,"Food","'=SUM(""x"")",120.50`)
   })

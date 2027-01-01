@@ -10,6 +10,8 @@ export interface Entry {
   cat: string
   note?: string
   goalId?: string
+  /** Set on entries derived from a group; these are never saved. */
+  groupId?: string
   at: number
 }
 
@@ -56,7 +58,68 @@ export interface Settings {
   backupAt?: number
 }
 
+export const ME = "me"
+export const FUND = "fund"
+
+export interface Person {
+  id: string
+  name: string
+  /** No longer in the group; old lines keep their name. */
+  left?: boolean
+}
+
+/** A bill a flat pays every month. Lines are added by themselves. */
+export interface Repeat {
+  id: string
+  what: string
+  amount: number
+  by: string
+  split: Record<string, number>
+  day: number
+  /** Month the next line is due, YYYY-MM. */
+  next: string
+}
+
+export interface Group {
+  id: string
+  name: string
+  type: "trip" | "flat" | "fest"
+  /** The owner is always first, with id ME. */
+  people: Person[]
+  /** Who keeps the common money. Unset in a trip or flat without a pot. */
+  holder?: string
+  repeats: Repeat[]
+  /** Festivals: contribution per person per month, and the months, YYYY-MM. */
+  monthly?: number
+  from?: string
+  to?: string
+  budgets?: { item: string; amount: number }[]
+  closed?: boolean
+  at: number
+}
+
+/** One line of a group's ledger. */
+export interface Line {
+  id: string
+  gid: string
+  date: string
+  at: number
+  /** give: person to fund. pay: money handed from `by` to `to`. */
+  kind: "spend" | "give" | "pay"
+  amount: number
+  what: string
+  /** A person, or FUND. */
+  by: string
+  to?: string
+  /** Weights per person: 1 each for equal, paise for exact amounts. Not used by festivals. */
+  split?: Record<string, number>
+  /** Month a contribution is for. */
+  month?: string
+}
+
 export interface Data {
+  groups: Group[]
+  lines: Line[]
   entries: Entry[]
   bills: Bill[]
   goals: Goal[]

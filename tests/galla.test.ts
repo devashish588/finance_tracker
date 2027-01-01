@@ -7,7 +7,7 @@ let n = 0
 const e = (date: string, kind: Entry["kind"], rupees: number, cat = "Food"): Entry => ({ id: `e${n++}`, date, kind, amount: rupees * R, cat, at: n })
 const bill = (o: Partial<Bill>): Bill => ({ id: `b${n++}`, name: "Bill", amount: 1000 * R, every: "month", day: 5, from: "2026-01-01", ...o })
 const data = (o: Omit<Partial<Data>, "settings"> & { settings?: Partial<Data["settings"]> } = {}): Data => ({
-  entries: o.entries ?? [], bills: o.bills ?? [], goals: o.goals ?? [],
+  entries: o.entries ?? [], bills: o.bills ?? [], goals: o.goals ?? [], groups: [], lines: [],
   settings: { payday: 1, income: 31000 * R, save: 0, wall: "#f7b500", cats: [], hide: false, cycle: "2027-01-01", ...o.settings },
 })
 
