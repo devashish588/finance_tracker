@@ -22,9 +22,15 @@ export function Home({ hidden }: { hidden: boolean }) {
   const level = useRef(s.level)
   level.current = s.level
 
+  // The clay pot takes a phone a moment to prepare. Doing that while Home is hidden would delay its first
+  // appearance, so it waits until Home has been shown, or Goals asks for a picture of it.
+  const made = useRef(false)
+  const make = useRef(() => {})
   useEffect(() => {
     let off = false
-    const start = () =>
+    make.current = () => {
+      if (made.current) return
+      made.current = true
       import("./pot").then(({ createPot }) => {
         if (off || !box.current) return
         pot.current = createPot(box.current, reduced())
@@ -32,14 +38,22 @@ export function Home({ hidden }: { hidden: boolean }) {
         pot.current.level(level.current)
         setSolid(true)
       }).catch(() => {}) // no WebGL or no network: the flat drawing stays
-    const t = setTimeout(start, 200)
+    }
+    const wanted = () => make.current()
+    addEventListener("galla-pot", wanted)
     return () => {
       off = true
-      clearTimeout(t)
+      made.current = false
+      removeEventListener("galla-pot", wanted)
       pot.current?.dispose()
       pot.current = null
     }
   }, [pot])
+  useEffect(() => {
+    if (hidden) return
+    const t = setTimeout(() => make.current(), 200)
+    return () => clearTimeout(t)
+  }, [hidden])
   useEffect(() => pot.current?.level(s.level), [pot, s.level])
 
   // The big number shrinks into a header as the list comes up, and stays there.

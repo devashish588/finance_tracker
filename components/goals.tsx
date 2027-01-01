@@ -54,6 +54,7 @@ function GoalRow({ g }: { g: Goal }) {
       clearInterval(wait)
       setClay(pot.current.picture(level))
     }
+    if (!pot.current) dispatchEvent(new Event("galla-pot"))
     const wait = setInterval(ask, 150)
     ask()
     return () => clearInterval(wait)
