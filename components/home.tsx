@@ -7,7 +7,7 @@ import { useAccount } from "./account"
 import { EntryRow } from "./activity"
 import { GroupStatus } from "./groups"
 import { useGalla } from "./state"
-import { PotArt, reduced, Roll, shortDate } from "./ui"
+import { Chevron, PotArt, reduced, Roll, shortDate } from "./ui"
 
 export function Home({ hidden }: { hidden: boolean }) {
   const { data, today, money, money0, pot, go, edit, save } = useGalla()
@@ -42,8 +42,8 @@ export function Home({ hidden }: { hidden: boolean }) {
   // The big number shrinks into a header as the list comes up, and stays there.
   const scrolled = () => {
     const el = view.current!, y = el.scrollTop
-    el.style.setProperty("--k", String(Math.max(0, Math.min(1, (y - 60) / 230))))
-    el.toggleAttribute("data-small", y > 290)
+    el.style.setProperty("--k", String(Math.max(0, Math.min(1, (y - 50) / 250))))
+    el.toggleAttribute("data-small", y > 340)
     pot.current?.tilt(Math.max(0, Math.min(1, y / 300)))
   }
 
@@ -54,7 +54,7 @@ export function Home({ hidden }: { hidden: boolean }) {
   // Someone who set up mid-month has already counted this month's salary in what they have.
   const firstMonth = data.settings.counted === s.cycle.start && !data.entries.some((e) => e.date < s.cycle.start)
   const day = s.cycle.days - s.cycle.left
-  const todays = data.entries.filter((e) => e.date === today).sort((a, b) => b.at - a.at)
+  const todays = data.entries.filter((e) => e.date === today && e.kind !== "adjust").sort((a, b) => b.at - a.at)
   const lastBackup = data.settings.backupAt
   const old = data.entries.length >= 20 && (!lastBackup || Date.now() - lastBackup > 14 * 864e5)
   const tomorrow = s.cycle.left > 1 ? Math.max(0, Math.floor(s.left / (s.cycle.left - 1))) : 0
@@ -68,7 +68,9 @@ export function Home({ hidden }: { hidden: boolean }) {
         <div className="hd">
           <div className="row away" style={{ alignItems: "flex-start" }}>
             <span>{over ? t("Over for today by") : t("Safe to spend today")}</span>
-            <button style={{ marginTop: -11, fontWeight: 600 }} onClick={() => save({}, { hide: !data.settings.hide })}>{data.settings.hide ? t("Show") : t("Hide")}</button>
+            <button className="eye" aria-label={data.settings.hide ? t("Show") : t("Hide")} onClick={() => save({}, { hide: !data.settings.hide })}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="2.8" />{data.settings.hide && <path d="M4 20 20 4" />}</svg>
+            </button>
           </div>
           <Roll text={money0(Math.abs(s.safe))} width={s.perDay > 0 ? 75 + 50 * Math.max(0, Math.min(1, s.safe / s.perDay)) : 75} />
           <div className="away">
@@ -82,31 +84,32 @@ export function Home({ hidden }: { hidden: boolean }) {
       <div className="sheet">
         {data.settings.unset && (
           <button className="card fill" onClick={() => go("setup")}>
-            <span>{t("Your own money is not set up yet")}<strong>{t("See what you can spend each day")}</strong></span><b>{t("Start")}</b>
+            <span>{t("Your own money is not set up yet")}<strong>{t("See what you can spend each day")}</strong></span><Chevron />
           </button>
         )}
         {data.settings.ask && (
           <button className="card" onClick={() => go("fix")}>
-            <span>{t("Welcome back. It has been a while")}<strong>{t("How much do you have now?")}</strong></span><b>{t("Set")}</b>
+            <span>{t("Welcome back. It has been a while")}<strong>{t("How much do you have now?")}</strong></span><Chevron />
           </button>
         )}
         {!s.salaryIn && data.settings.income > 0 && day < 10 && !(firstMonth && day > 0) && (
           <button className="card" onClick={() => edit({ kind: "in", cat: "Salary" })}>
-            <span>{data.settings.counted === s.cycle.start ? t("Not counted yet") : t("Counting your usual {0}", [money0(data.settings.income)])}<strong>{t("Has your money arrived?")}</strong></span><b>{t("Add")}</b>
+            <span>{data.settings.counted === s.cycle.start ? t("Not counted yet") : t("Counting your usual {0}", [money0(data.settings.income)])}<strong>{t("Has your money arrived?")}</strong></span><Chevron />
           </button>
         )}
-        {!data.settings.unset && <button className={`card${short ? " fill" : ""}`} onClick={() => go("forecast")}>
+        {!data.settings.unset && <button className={`card key${short || s.left <= 0 ? " warn" : ""}`} onClick={() => go("forecast")}>
+          {(short || s.left <= 0) && <svg className="alert" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 3.2 26 24H2z" fill="currentColor" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" /><path d="M14 11v6M14 20.6v.1" stroke="var(--bg)" strokeWidth="2.6" strokeLinecap="round" /></svg>}
           <span>
             {p.ready || s.left <= 0 ? t("At this pace") : t("Learning how you spend")}
             <strong>
               {s.left <= 0 ? t("your spending money is finished") : !p.ready ? t("Zero date in {0} day{1}", [7 - p.days.length, p.days.length === 6 ? "" : "s"]) : short ? t("you hit zero on {0}", [shortDate(f.zero!)]) : t("you make it to payday")}
             </strong>
           </span>
-          <b>{t("See")}</b>
+          <Chevron />
         </button>}
         {old && (
-          <button className="card" onClick={() => go("you")}>
-            <span>{t("Your data is only on this phone")}<strong>{t("Save a backup")}</strong></span><b>{t("Open")}</b>
+          <button className="item" style={{ marginTop: 12 }} onClick={() => go("you")}>
+            <span>{t("Save a backup")}<small>{t("Your data is only on this phone")}</small></span><Chevron />
           </button>
         )}
         <h2>{t("Today, {0} spent", [money(s.spentToday)])}</h2>
@@ -119,12 +122,12 @@ export function Home({ hidden }: { hidden: boolean }) {
           {waiting.map((id) => <li className="item soft" key={id}>{t("Waiting for a manager to let you into a group")}</li>)}
           {data.groups.filter((g) => !g.closed).map((g) => (
             <li key={g.id}>
-              <button className="item" onClick={() => go(`group-${g.id}`)}><span>{g.name}<small><GroupStatus g={g} /></small></span><b>{t("Open")}</b></button>
+              <button className="item" onClick={() => go(`group-${g.id}`)}><span>{g.name}<small><GroupStatus g={g} /></small></span><Chevron /></button>
             </li>
           ))}
-          <li><button className="item" onClick={() => go("newgroup")}><span>{data.groups.length ? t("New trip, flat or festival") : t("Start a trip, flat or festival")}<small>{t("Who paid for what, and who owes whom")}</small></span><b>{t("Start")}</b></button></li>
+          <li><button className="item" onClick={() => go("newgroup")}><span>{data.groups.length ? t("New trip, flat or festival") : t("Start a trip, flat or festival")}<small>{t("Who paid for what, and who owes whom")}</small></span><Chevron /></button></li>
           {data.groups.some((g) => g.closed) && data.groups.filter((g) => g.closed).map((g) => (
-            <li key={g.id}><button className="item soft" onClick={() => go(`group-${g.id}`)}><span>{g.name}<small>{t("Closed")}</small></span><b>{t("Open")}</b></button></li>
+            <li key={g.id}><button className="item soft" onClick={() => go(`group-${g.id}`)}><span>{g.name}<small>{t("Closed")}</small></span><Chevron /></button></li>
           ))}
         </ul>
         {s.upcoming.length > 0 && (

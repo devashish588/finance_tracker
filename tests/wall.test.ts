@@ -34,7 +34,7 @@ it.each(["light", "dark"])("keeps text readable through the glass, %s", (mode) =
     // What can be behind: the wall, the band, the lime lines, the pot and its gold.
     return [c.wall[m], c.band[m], "#fff4da", c.paint[m], c.clay[m], "#e0a030", ...(m ? [] : ["#1c0a04"])].flatMap((back) => {
       const glass = mix(bg, back, clear)
-      return ([["ink", ink, 7], ["soft", mix(ink, bg, 0.9), 4.5], ["in", named("in"), 4.5], ["bad", named("bad"), 4.5], ["act", c.act[m], 3]] as [string, string, number][])
+      return ([["ink", ink, 7], ["soft", mix(ink, bg, 0.9), 4.5], ["in", named("in"), 4.5], ["bad", named("bad"), 4.5], ["act", c.act[m], 3], ["edge", mix(ink, bg, 0.64), 3]] as [string, string, number][])
         .filter(([, text, least]) => contrast(text, glass) < least).map(([k, text]) => `${x} ${k} over ${back} ${contrast(text, glass).toFixed(2)}`)
     })
   })

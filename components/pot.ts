@@ -3,7 +3,7 @@ import {
   NeutralToneMapping, type Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, RepeatWrapping, Scene, ShaderMaterial, ShadowMaterial, SplineCurve, SRGBColorSpace, type Texture, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three"
 
-export type Pot = { level(v: number): void; paint(): void; coin(dir: 1 | -1, count: number): void; tilt(k: number): void; turn(angle: number): void; dispose(): void }
+export type Pot = { level(v: number): void; paint(): void; coin(dir: 1 | -1, count: number): void; tilt(k: number): void; turn(angle: number): void; picture(level: number): string; dispose(): void }
 
 const css = (name: string) => new Color(getComputedStyle(document.documentElement).getPropertyValue(name).trim())
 
@@ -224,11 +224,13 @@ export function createPot(el: HTMLElement, still: boolean): Pot {
   jar.rotation.y = Math.PI // seam to the back
 
   const newCoin = coinMaker(room.texture)
+  const scattered: Group[] = []
   for (const [x, y, z, tilt, turn] of [[-1.5, 0.03, 0.75, 0, 0.4], [-1.43, 0.087, 0.79, 0.03, 2.1], [1.46, 0.03, 0.95, 0, 1.2], [1.3, 0.155, 0.62, 1.02, 0]]) {
     const coin = newCoin()
     coin.position.set(x, y, z)
     coin.rotation.set(tilt, turn, 0)
     scene.add(coin)
+    scattered.push(coin)
   }
 
   let level = 0.5, target = 0.5, speed = 0, spin = 0, drag: number | null = null, running = 0, last = 0, moved = 0
@@ -417,6 +419,38 @@ export function createPot(el: HTMLElement, still: boolean): Pot {
         coins.push({ m, dir, wait: first + i * 0.13, turn: dir > 0 ? 0 : 8 + i * 1.3, v: dir > 0 ? new Vector3(0, -1, 0) : new Vector3((i % 2 ? -1 : 1) * (0.75 + 0.2 * i), 3.1 + 0.3 * i, 0.5 + 0.1 * i) })
       }
       go()
+    },
+    /** The pot alone, painted up to `v`, as a picture with a clear background. */
+    picture(v) {
+      const kept = { level, y: pot.rotation.y, x: pot.rotation.x, ratio: r.getPixelRatio() }
+      level = Math.max(0, Math.min(1, v))
+      setLevel()
+      pot.rotation.set(0, 0, 0)
+      for (const c of [...scattered, ...coins.map((c) => c.m)]) c.visible = false
+      r.setPixelRatio(2)
+      r.setSize(230, 270, false)
+      cam.clearViewOffset()
+      cam.aspect = 230 / 270
+      cam.updateProjectionMatrix()
+      r.render(scene, cam)
+      const out = document.createElement("canvas")
+      out.width = 460
+      out.height = 460
+      const x = out.getContext("2d")!
+      x.drawImage(r.domElement, 0, 80, 460, 460, 0, 0, 460, 460)
+      // The shadow would end in a hard line at the sides.
+      x.globalCompositeOperation = "destination-in"
+      const soft = x.createLinearGradient(0, 0, 460, 0)
+      for (const [at, a] of [[0, 0], [0.12, 1], [0.84, 1], [1, 0]]) soft.addColorStop(at, `rgba(0,0,0,${a})`)
+      x.fillStyle = soft
+      x.fillRect(0, 0, 460, 460)
+      level = kept.level
+      setLevel()
+      pot.rotation.set(kept.x, kept.y, rock)
+      for (const c of scattered) c.visible = true
+      r.setPixelRatio(kept.ratio)
+      size()
+      return out.toDataURL("image/webp", 0.9)
     },
     dispose() {
       cancelAnimationFrame(running)

@@ -14,7 +14,6 @@ import { History, Join, Privacy } from "./online"
 import { Plan } from "./plan"
 import { GroupPage, NewGroup } from "./groups"
 import { GallaProvider, go, useBackCloses, useView, WithEdit } from "./state"
-import { PotArt } from "./ui"
 import { Fix, You } from "./you"
 import { Setup, Welcome } from "./welcome"
 
@@ -100,7 +99,7 @@ export default function App() {
     <GallaProvider
       splash={(error) => (
         <div className="splash">
-          <div style={{ width: 120, margin: "0 auto" }}><PotArt level={0.5} id="splash" /></div>
+          <img src="/pot.webp" alt="" width="150" height="150" style={{ margin: "0 auto" }} />
           {error ? <p>{t("Galla cannot save on this browser. Private browsing often blocks it. Open Galla in a normal window.")}</p> : <h1>{"Galla"}</h1>}
         </div>
       )}

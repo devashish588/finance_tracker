@@ -28,7 +28,7 @@ export function PotArt({ level, id }: { level: number; id: string }) {
 /** A number whose digits roll to their new value. */
 export function Roll({ text, width }: { text: string; width: number }) {
   return (
-    <div className={`roll${text.length > 6 ? " long" : ""}`} style={{ fontStretch: `${Math.round(width)}%` }}>
+    <div className={`roll${text.length > 6 ? " long" : text.length > 4 ? " mid" : ""}`} style={{ fontStretch: `${Math.round(width)}%` }}>
       <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}>{text}</span>
       {[...text].map((c, i) =>
         /\d/.test(c) ? (
@@ -42,6 +42,8 @@ export function Roll({ text, width }: { text: string; width: number }) {
     </div>
   )
 }
+
+export const Chevron = () => <svg className="chev" width="9" height="16" viewBox="0 0 9 16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m1.5 1.5 6 6.5-6 6.5" /></svg>
 
 export function Swatches({ value, onPick }: { value: string; onPick: (hex: string) => void }) {
   const own = !WALLS.some(([, c]) => c === value)

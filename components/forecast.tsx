@@ -57,7 +57,7 @@ export function Forecast() {
           <h2>{t("If I spend {0} a day", [money0(x)])}</h2>
           <small className="soft">{!p.ready ? t("An even share. Your real pace shows after 7 days") : Math.abs(x - usual) < step ? t("Your usual pace") : x < usual ? t("{0} a day less than usual", [money0(usual - x)]) : t("{0} a day more than usual", [money0(x - usual)])}</small>
           <input type="range" aria-label={t("Spending per day")} aria-valuetext={money0(x)} min={Math.floor(Math.min(usual, lasting || usual) * 0.3)} max={Math.ceil(Math.max(usual, lasting) * 1.8)} step={100} value={x} onChange={(e) => setX(Number(e.target.value))} />
-          {lasting > 0 && <button className="go" onClick={() => setX(lasting)}>{t("Show the pace that lasts: {0}", [money0(lasting)])}</button>}
+          {lasting > 0 && <button className="go calm" onClick={() => setX(lasting)}>{t("Show the pace that lasts: {0}", [money0(lasting)])}</button>}
         </>
       )}
       <h2>{p.ready ? t("At your usual {0} a day", [money0(usual)]) : t("Once Galla knows your pace")}</h2>

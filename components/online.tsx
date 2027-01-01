@@ -10,7 +10,7 @@ import { FUND, ME, type Group, type Line, type Person } from "@/lib/types"
 import { WALL } from "@/lib/wall"
 import { problemText, signIn, useAccount } from "./account"
 import { useGalla } from "./state"
-import { Ask, Back, LanguageSwitch, PotArt } from "./ui"
+import { Ask, Back, LanguageSwitch } from "./ui"
 
 /** Account, on the You screen. */
 export function AccountCard() {
@@ -94,7 +94,7 @@ export function Join({ token }: { token: string }) {
   }
   return (
     <form className="app hello" onSubmit={join}>
-      <div className="row" style={{ alignItems: "flex-start" }}><PotArt level={0.55} id="join" /><div style={{ color: "var(--ink)" }} className="langbox"><LanguageSwitch /></div></div>
+      <div className="row" style={{ alignItems: "flex-start" }}><img className="clay" src="/pot.webp" alt="" width="128" height="128" /><div style={{ color: "var(--ink)" }} className="langbox"><LanguageSwitch /></div></div>
       <h1 style={{ marginTop: 16 }}>{look ? t("Join {0}", [look.name]) : t("You are invited to a group")}</h1>
       {!signedIn ? (
         <>
