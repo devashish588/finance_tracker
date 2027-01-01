@@ -180,3 +180,16 @@ export function toPaise(text: string) {
   const v = Number(text.replace(/[,\s₹]/g, ""))
   return Number.isFinite(v) && v > 0 ? Math.round(v * 100) : 0
 }
+
+/** The example month on the first screen: the same money spent blindly, then a day's share at a time. */
+export const STORY = { money: 21000_00, days: 30, daily: 700_00, careless: 1000_00, gone: 22 }
+/** What the story shows at a scroll position from 0 to 1. */
+export function storyAt(p: number) {
+  if (p < 0.08) return { act: 0, day: 1, left: STORY.money, level: 1 }
+  const act = p < 0.56 ? 1 : 2
+  const k = act === 1 ? (p - 0.12) / 0.34 : (p - 0.62) / 0.3
+  const last = act === 1 ? STORY.gone : STORY.days
+  const day = 1 + Math.round(Math.max(0, Math.min(1, k)) * (last - 1))
+  const left = Math.max(0, STORY.money - (day - 1) * (act === 1 ? STORY.careless : STORY.daily))
+  return { act, day, left, level: left / STORY.money }
+}

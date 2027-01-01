@@ -3,7 +3,7 @@ import {
   NeutralToneMapping, type Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, RepeatWrapping, Scene, ShaderMaterial, ShadowMaterial, SplineCurve, SRGBColorSpace, type Texture, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three"
 
-export type Pot = { level(v: number): void; paint(): void; coin(dir: 1 | -1, count: number): void; tilt(k: number): void; dispose(): void }
+export type Pot = { level(v: number): void; paint(): void; coin(dir: 1 | -1, count: number): void; tilt(k: number): void; turn(angle: number): void; dispose(): void }
 
 const css = (name: string) => new Color(getComputedStyle(document.documentElement).getPropertyValue(name).trim())
 
@@ -231,8 +231,10 @@ export function createPot(el: HTMLElement, still: boolean): Pot {
     scene.add(coin)
   }
 
-  let level = 0.5, target = 0.5, speed = 0, spin = 0, drag: number | null = null, running = 0, last = 0, wobble = 0
-  let coins: { m: Group; dir: number; wait: number; turn: number; v: Vector3; out?: boolean }[] = []
+  let level = 0.5, target = 0.5, speed = 0, spin = 0, drag: number | null = null, running = 0, last = 0, moved = 0
+  // Fired clay does not squash: it rocks on its base, and leans as the page moves. Both are damped springs.
+  let rock = 0, rocking = 0, lean = 0, leaning = 0, leanTo = 0, face: number | null = null
+  let coins: { m: Group; dir: number; wait: number; turn: number; v: Vector3; out?: boolean; rest?: number }[] = []
 
   const setLevel = () => {
     look.uLevel.value = 0.14 + level * 1.34
@@ -276,33 +278,66 @@ export function createPot(el: HTMLElement, still: boolean): Pot {
     coins = coins.filter((c) => {
       c.wait -= dt
       if (c.wait > 0) return true
+      const at = c.m.position
       c.m.visible = true
-      c.v.y -= 9 * dt
-      c.m.position.addScaledVector(c.v, dt)
+      if (c.rest != null) {
+        // Lies still for a moment, then it is gone: this money is spent.
+        c.rest -= dt
+        c.m.rotation.x *= Math.exp(-14 * dt)
+        c.m.rotation.z *= Math.exp(-14 * dt)
+        if (c.rest < 0.25) c.m.scale.setScalar(Math.max(0.001, c.rest / 0.25))
+        if (c.rest > 0) return true
+        scene.remove(c.m)
+        return false
+      }
+      c.v.y -= 9.8 * dt
+      at.addScaledVector(c.v, dt)
       c.m.rotation.x += c.turn * dt
       c.m.rotation.z += c.turn * 0.6 * dt
-      if (c.dir < 0 && !c.out) {
-        c.out = true
-        wobble = 0.5
+      if (c.dir < 0) {
+        if (!c.out) {
+          c.out = true
+          rocking += c.v.x > 0 ? -0.5 : 0.5
+        }
+        if (at.y < 0.04 && c.v.y < 0) {
+          // Each bounce on the floor keeps some of the speed and less of the spin.
+          at.y = 0.04
+          c.v.set(c.v.x * 0.55, c.v.y * -0.4, c.v.z * 0.55)
+          c.turn *= 0.45
+          if (c.v.y < 0.45) {
+            c.rest = 1.1
+            c.m.rotation.x = ((c.m.rotation.x + Math.PI / 2) % Math.PI) - Math.PI / 2
+            c.m.rotation.z = ((c.m.rotation.z + Math.PI / 2) % Math.PI) - Math.PI / 2
+          }
+        }
+        return true
       }
-      if (c.dir > 0 ? c.m.position.y >= 1.8 : c.m.position.y >= -1) return true
+      if (at.y >= 1.8) return true
       scene.remove(c.m)
-      if (c.dir > 0) wobble = 1
+      rocking += at.x > 0 ? 0.75 : -0.75
       return false
     })
-    if (wobble > 0.01) {
-      wobble *= Math.exp(-4.2 * dt)
-      const q = Math.sin(now / 46) * wobble
-      pot.scale.set(1 + 0.045 * q, 1 - 0.06 * q, 1 + 0.045 * q)
-      pot.rotation.z = 0.05 * Math.sin(now / 70) * wobble
+    if (Math.abs(rock) > 0.0004 || Math.abs(rocking) > 0.004) {
+      rocking += (-190 * rock - 5.2 * rocking) * dt
+      rock += rocking * dt
       on = true
-    } else {
-      pot.scale.set(1, 1, 1)
-      pot.rotation.z = 0
-    }
-    if (drag == null && Math.abs(spin) > 0.001) {
-      pot.rotation.y += spin
-      spin *= 0.95
+    } else rock = rocking = 0
+    pot.rotation.z = rock
+    pot.position.y = Math.abs(Math.sin(rock)) * 0.62 // it tips over the edge of its base, never into the floor
+    if (Math.abs(leanTo - lean) > 0.0006 || Math.abs(leaning) > 0.004) {
+      leaning += ((leanTo - lean) * 90 - leaning * 11) * dt
+      lean += leaning * dt
+      on = true
+    } else lean = leanTo
+    pot.rotation.x = -lean * 0.3
+    if (face != null) {
+      const gap = face - pot.rotation.y
+      pot.rotation.y += gap * (1 - Math.exp(-11 * dt))
+      if (Math.abs(gap) > 0.002) on = true
+      else if (coins.length === 0) face = null
+    } else if (drag == null && Math.abs(spin) > 0.02) {
+      pot.rotation.y += spin * dt
+      spin *= Math.exp(-2.2 * dt)
       on = true
     }
     if (!on) pixels(sharp)
@@ -318,18 +353,23 @@ export function createPot(el: HTMLElement, still: boolean): Pot {
 
   el.onpointerdown = (e) => {
     drag = e.clientX
+    moved = e.timeStamp
+    face = null
+    spin = 0
     el.setPointerCapture(e.pointerId)
     go()
   }
   el.onpointermove = (e) => {
     if (drag == null) return
-    spin = (e.clientX - drag) * 0.011
-    pot.rotation.y += spin
+    const by = (e.clientX - drag) * 0.011, dt = Math.max(0.004, (e.timeStamp - moved) / 1000)
+    pot.rotation.y += by
+    spin = Math.max(-14, Math.min(14, spin * 0.4 + (by / dt) * 0.6))
     drag = e.clientX
+    moved = e.timeStamp
   }
-  el.onpointerup = el.onpointercancel = () => {
+  el.onpointerup = el.onpointercancel = (e) => {
     drag = null
-    if (still) spin = 0
+    if (still || e.timeStamp - moved > 90) spin = 0 // held still before letting go
     go()
   }
   const watch = new ResizeObserver(size)
@@ -352,22 +392,29 @@ export function createPot(el: HTMLElement, still: boolean): Pot {
       go()
     },
     tilt(k) {
-      if (still) return
-      pot.rotation.x = -k * 0.3
-      scene.position.y = -k * 0.35
+      if (still || k === leanTo) return
+      leanTo = k
+      go()
+    },
+    turn(angle) {
+      if (still || drag != null) return
+      face = angle
       go()
     },
     coin(dir, count) {
       if (still) return
-      pot.rotation.y = 0
+      // Bring the slot round to the front first, the short way.
+      const full = Math.PI * 2
+      face = Math.round(pot.rotation.y / full) * full
       spin = 0
+      const first = Math.min(0.35, Math.abs(face - pot.rotation.y) * 0.2)
       for (let i = 0; i < count; i++) {
         const m = newCoin()
         m.visible = false
         m.rotation.z = Math.PI / 2
         m.position.set(dir > 0 ? (i % 2 ? -0.08 : 0.08) * i : 0, dir > 0 ? 4.3 : 1.95, dir > 0 ? 0.82 : 0.95)
         scene.add(m)
-        coins.push({ m, dir, wait: i * 0.11, turn: dir > 0 ? 0 : 7 + i, v: dir > 0 ? new Vector3(0, -1, 0) : new Vector3((i % 2 ? -1 : 1) * (1 + 0.35 * i), 4.6 + 0.3 * i, 1.1) })
+        coins.push({ m, dir, wait: first + i * 0.13, turn: dir > 0 ? 0 : 8 + i * 1.3, v: dir > 0 ? new Vector3(0, -1, 0) : new Vector3((i % 2 ? -1 : 1) * (0.75 + 0.2 * i), 3.1 + 0.3 * i, 0.5 + 0.1 * i) })
       }
       go()
     },

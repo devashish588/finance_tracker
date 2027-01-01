@@ -2,7 +2,7 @@
 
 import { currentLang, locale, setLang, t, type Lang } from "@/lib/i18n"
 import { useEffect, useRef, type ReactNode } from "react"
-import { WALLS } from "@/lib/wall"
+import { bandOf, WALLS } from "@/lib/wall"
 import { useGalla } from "./state"
 
 export const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -48,7 +48,7 @@ export function Swatches({ value, onPick }: { value: string; onPick: (hex: strin
   return (
     <div className="sws">
       {WALLS.map(([name, c]) => (
-        <button key={c} type="button" aria-label={t(name)} title={t(name)} aria-pressed={c === value} style={{ background: c }} onClick={() => onPick(c)} />
+        <button key={c} type="button" aria-label={t(name)} title={t(name)} aria-pressed={c === value} style={{ background: `linear-gradient(${c} 56%, #fff4da 56% 62%, ${bandOf(c)} 62%)` }} onClick={() => onPick(c)} />
       ))}
       <label className={own ? "on" : ""} title={t("Any colour")}>
         <input type="color" aria-label={t("Any colour")} value={value} onChange={(e) => onPick(e.target.value)} />
