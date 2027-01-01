@@ -1,8 +1,8 @@
-import type { Data, Entry } from "./types"
+import { FUND, ME, type Data, type Entry } from "./types"
 
 export const DEFAULT_CATS = ["Food", "Travel", "Shopping", "Bills", "Fun", "Health", "Other"]
 
-export const toBackup = (d: Data) => JSON.stringify({ app: "galla", version: 1, ...d })
+export const toBackup = (d: Data) => JSON.stringify({ app: "galla", version: 2, ...d })
 
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 const text = (x: unknown, max = 200) => typeof x === "string" && x.length <= max
@@ -16,6 +16,32 @@ type Row = Record<string, unknown>
 const list = (x: unknown, ok: (r: Row) => boolean) =>
   Array.isArray(x) && x.every((r) => r && typeof r === "object" && id(r.id) && ok(r)) && new Set(x.map((r) => r.id)).size === x.length
 
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
+const month = (x: unknown) => typeof x === "string" && MONTH.test(x)
+/** Every line must point at a real group and real people, or the sums would be wrong. */
+function soundGroups(groups: unknown, lines: unknown) {
+  const people = new Map<string, Set<unknown>>()
+  const split = (x: unknown, ids: Set<unknown>) => !!x && typeof x === "object" && Object.entries(x).every(([k, v]) => ids.has(k) && positive(v))
+  return (
+    list(groups, (g) => {
+      if (!list(g.people, (p) => text(p.name) && p.id !== FUND && maybe(p.left, (x) => typeof x === "boolean")) || (g.people as Row[])[0]?.id !== ME) return false
+      const ids = new Set((g.people as Row[]).map((p) => p.id))
+      people.set(g.id as string, ids)
+      return (
+        text(g.name) && ["trip", "flat", "fest"].includes(g.type as string) && positive(g.at) && maybe(g.holder, (x) => ids.has(x)) && maybe(g.monthly, positive) && maybe(g.from, month) && maybe(g.to, month) &&
+        maybe(g.closed, (x) => typeof x === "boolean") && maybe(g.budgets, (b) => Array.isArray(b) && b.every((x) => x && text(x.item) && positive(x.amount))) &&
+        list(g.repeats, (r) => text(r.what) && positive(r.amount) && (r.by === FUND || ids.has(r.by)) && split(r.split, ids) && between(r.day, 1, 31) && month(r.next))
+      )
+    }) &&
+    list(lines, (l) => {
+      const ids = people.get(l.gid as string)
+      const side = (x: unknown) => x === FUND || ids!.has(x)
+      return !!ids && date(l.date) && positive(l.at) && positive(l.amount) && text(l.what) && side(l.by) && maybe(l.split, (x) => split(x, ids)) && maybe(l.month, month) &&
+        (l.kind === "spend" || (l.kind === "give" && l.by !== FUND) || (l.kind === "pay" && side(l.to) && l.to !== l.by))
+    })
+  )
+}
+
 /** Reads a backup file. Throws, without side effects, unless every record is sound. */
 export function parseBackup(file: string): Data {
   const bad = () => new Error("This is not a complete Galla backup, so nothing was changed.")
@@ -27,7 +53,7 @@ export function parseBackup(file: string): Data {
   }
   const s = d?.settings
   const sound =
-    d?.app === "galla" && d.version === 1 && s && typeof s === "object" &&
+    d?.app === "galla" && (d.version === 1 || d.version === 2) && s && typeof s === "object" &&
     list(d.entries, (e) => date(e.date) && ["out", "in", "save", "adjust"].includes(e.kind as string) && (e.kind === "adjust" ? money(e.amount) : positive(e.amount)) && text(e.cat) && maybe(e.note, text) && maybe(e.goalId, id) && positive(e.at)) &&
     list(d.bills, (b) => text(b.name) && positive(b.amount) && between(b.day, 1, 31) && date(b.from) && maybe(b.until, date) && (b.every === "month" || (b.every === "year" && between(b.month, 1, 12)))) &&
     list(d.goals, (g) => text(g.name) && positive(g.target) && positive(g.start) && maybe(g.done, (x) => typeof x === "boolean")) &&
@@ -36,7 +62,9 @@ export function parseBackup(file: string): Data {
     maybe(s.ask, (x) => typeof x === "boolean") && maybe(s.backupAt, positive) && maybe(s.counted, date) &&
     maybe(s.next, (n) => !!n && date((n as Row).from) && positive((n as Row).income) && positive((n as Row).save))
   if (!sound) throw bad()
-  return { entries: d.entries, bills: d.bills, goals: d.goals, settings: s }
+  const groups = d.version === 1 ? [] : d.groups, lines = d.version === 1 ? [] : d.lines
+  if (!soundGroups(groups, lines)) throw bad()
+  return { entries: d.entries, bills: d.bills, goals: d.goals, groups, lines, settings: s }
 }
 
 const KIND = { out: "Spent", in: "Received", save: "Saved", adjust: "Correction" }

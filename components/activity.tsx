@@ -7,13 +7,13 @@ import { useGalla } from "./state"
 import { dayName, shortDate } from "./ui"
 
 export function EntryRow({ e }: { e: Entry }) {
-  const { money, edit, data } = useGalla()
+  const { money, edit, data, go } = useGalla()
   const plus = e.kind === "in" || (e.kind === "adjust" && e.amount > 0)
   const title = e.kind === "save" ? (data.goals.find((g) => g.id === e.goalId)?.name ?? "Savings") : e.cat
   return (
     <li className={Date.now() - e.at < 1500 ? "fresh" : ""}>
-      <button className="item" onClick={() => edit(e)}>
-        <span>{title}{(e.note || e.kind === "save") && <small>{e.note || "Put in goal"}</small>}</span>
+      <button className="item" onClick={() => (e.groupId ? go(`group-${e.groupId}`) : edit(e))}>
+        <span>{title}{(e.note || e.kind === "save") && <small>{e.note || "Put in goal"}{e.groupId && ", your share"}</small>}</span>
         <b className={plus ? "in" : ""}>{plus && "+"}{money(Math.abs(e.amount))}</b>
       </button>
     </li>

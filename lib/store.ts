@@ -1,9 +1,10 @@
 import { convertOld } from "./backup"
-import type { Bill, Data, Entry, Goal, Settings } from "./types"
+import type { Bill, Data, Entry, Goal, Group, Line, Settings } from "./types"
 
-const STORES = ["entries", "bills", "goals", "kv"] as const
+const STORES = ["entries", "bills", "goals", "groups", "lines", "kv"] as const
+export const ROWS = ["entries", "bills", "goals", "groups", "lines"] as const
 type Store = (typeof STORES)[number]
-type Row = Entry | Bill | Goal | (Settings & { id: "settings" })
+type Row = Entry | Bill | Goal | Group | Line | (Settings & { id: "settings" })
 
 const done = <T>(r: IDBRequest<T>) =>
   new Promise<T>((ok, no) => {
@@ -19,10 +20,13 @@ const finished = (tx: IDBTransaction) =>
 let opening: Promise<IDBDatabase> | null = null
 function open() {
   opening ??= new Promise<IDBDatabase>((ok, no) => {
-    const r = indexedDB.open("galla", 1)
-    r.onupgradeneeded = () => STORES.forEach((s) => r.result.createObjectStore(s, { keyPath: "id" }))
+    const r = indexedDB.open("galla", 2)
+    r.onupgradeneeded = () => STORES.forEach((s) => r.result.objectStoreNames.contains(s) || r.result.createObjectStore(s, { keyPath: "id" }))
     r.onsuccess = () => {
-      r.result.onversionchange = () => r.result.close()
+      r.result.onversionchange = () => {
+        r.result.close()
+        opening = null
+      }
       r.result.onclose = () => (opening = null)
       ok(r.result)
     }
@@ -39,11 +43,11 @@ export const channel = typeof BroadcastChannel === "undefined" ? null : new Broa
 
 export async function load(): Promise<Data | null> {
   const tx = (await open()).transaction(STORES)
-  const [entries, bills, goals, kv] = await Promise.all(STORES.map((s) => done(tx.objectStore(s).getAll())))
+  const [entries, bills, goals, groups, lines, kv] = await Promise.all(STORES.map((s) => done(tx.objectStore(s).getAll())))
   const row = kv.find((r) => r.id === "settings")
   if (!row) return null
   const { id: _, ...settings } = row
-  return { entries, bills, goals, settings }
+  return { entries, bills, goals, groups, lines, settings }
 }
 
 export type Change = { put?: [Store, Row][]; del?: [Store, string][] }
@@ -60,7 +64,7 @@ export async function write({ put = [], del = [] }: Change) {
 export async function replaceAll(d: Data) {
   const tx = (await open()).transaction(STORES, "readwrite")
   STORES.forEach((s) => tx.objectStore(s).clear())
-  for (const s of ["entries", "bills", "goals"] as const) d[s].forEach((r) => tx.objectStore(s).put(r))
+  for (const s of ROWS) d[s].forEach((r) => tx.objectStore(s).put(r))
   tx.objectStore("kv").put({ id: "settings", ...d.settings })
   await finished(tx)
   channel?.postMessage("changed")
