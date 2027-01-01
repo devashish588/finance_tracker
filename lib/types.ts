@@ -56,6 +56,8 @@ export interface Settings {
   /** Cycle whose usual income is not assumed, because the user counted their money before it came. */
   counted?: string
   backupAt?: number
+  /** Joined a group by link, and has not set up their own money yet. */
+  unset?: boolean
 }
 
 export const ME = "me"
@@ -96,6 +98,8 @@ export interface Group {
   budgets?: { item: string; amount: number }[]
   closed?: boolean
   at: number
+  /** Set while the group is online. On this phone the owner is still ME; `pid` is their id online. */
+  shared?: { pid: string; role: "manager" | "member"; members: { pid: string; role: "manager" | "member" | "waiting"; name: string | null }[]; invite?: string | null; approve?: boolean }
 }
 
 /** One line of a group's ledger. */
@@ -115,6 +119,9 @@ export interface Line {
   split?: Record<string, number>
   /** Month a contribution is for. */
   month?: string
+  /** Shared groups: version online, and whether I added it. */
+  v?: number
+  mine?: boolean
 }
 
 export interface Data {

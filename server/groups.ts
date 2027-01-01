@@ -51,7 +51,7 @@ export async function change(db: Database, user: User, gid: string, changes: Cha
   const refused: { id: string; why: string }[] = []
   const clashed: string[] = []
   let now = g
-  if (settings) {
+  if (settings && JSON.stringify(settings) !== JSON.stringify(g)) {
     const ids = new Set(settings.people?.map?.((p) => p.id))
     const used = new Set((await db.prepare("SELECT pid FROM members WHERE gid = ?").bind(gid).all<{ pid: string }>()).results.map((m) => m.pid))
     for (const { data } of (await db.prepare("SELECT data FROM lines WHERE gid = ? AND data IS NOT NULL").bind(gid).all<{ data: string }>()).results) {

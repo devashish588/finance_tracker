@@ -59,7 +59,7 @@ export function parseBackup(file: string): Data {
     list(d.goals, (g) => text(g.name) && positive(g.target) && positive(g.start) && maybe(g.done, (x) => typeof x === "boolean")) &&
     between(s.payday, 1, 31) && positive(s.income) && positive(s.save) && /^#[0-9a-f]{6}$/i.test(s.wall) &&
     Array.isArray(s.cats) && s.cats.every((c: unknown) => text(c, 40)) && typeof s.hide === "boolean" && date(s.cycle) &&
-    maybe(s.ask, (x) => typeof x === "boolean") && maybe(s.backupAt, positive) && maybe(s.counted, date) &&
+    maybe(s.ask, (x) => typeof x === "boolean") && maybe(s.backupAt, positive) && maybe(s.counted, date) && maybe(s.unset, (x) => typeof x === "boolean") &&
     maybe(s.next, (n) => !!n && date((n as Row).from) && positive((n as Row).income) && positive((n as Row).save))
   if (!sound) throw bad()
   const groups = d.version === 1 ? [] : d.groups, lines = d.version === 1 ? [] : d.lines
