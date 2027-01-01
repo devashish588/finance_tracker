@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import type { ReactNode } from "react"
 import "@fontsource-variable/anek-latin/wdth.css"
+import "@fontsource-variable/anek-devanagari/wdth.css"
 import { catchInstall } from "@/lib/install-script"
 import "./globals.css"
 

@@ -1,5 +1,6 @@
 "use client"
 
+import { t } from "@/lib/i18n"
 import { useRef, useState } from "react"
 import { newId, toPaise } from "@/lib/galla"
 import type { Goal } from "@/lib/types"
@@ -48,7 +49,7 @@ function GoalRow({ g }: { g: Goal }) {
   }
   const remove = async () => {
     setAsk(false)
-    if (await save({ del: [["goals", g.id], ...mine.map((e) => ["entries", e.id] as ["entries", string])] })) say("Goal deleted", () => save({ put: [["goals", g], ...mine.map((e) => ["entries", e] as ["entries", typeof e])] }))
+    if (await save({ del: [["goals", g.id], ...mine.map((e) => ["entries", e.id] as ["entries", string])] })) say(t("Goal deleted"), () => save({ put: [["goals", g], ...mine.map((e) => ["entries", e] as ["entries", typeof e])] }))
   }
   return (
     <li className="goal">
@@ -58,11 +59,11 @@ function GoalRow({ g }: { g: Goal }) {
       <div>
         <b>{g.name}</b>
         <div className="num" style={{ fontSize: 26, fontWeight: 750 }}>{money(saved)}</div>
-        <small className="soft">{g.done ? "Yours to spend. Enjoy it" : full ? "Full. You did it" : `of ${money(g.target)}, ${money(g.target - saved)} to go`}</small>
-        {!g.done && <button className="go" style={{ marginTop: 8 }} onClick={() => (full ? crack() : edit({ kind: "save", goalId: g.id }))}>{full ? "Break the pot" : "Put money in"}</button>}
-        <button className="soft" style={{ width: "100%" }} onClick={() => setAsk(true)}>Delete</button>
+        <small className="soft">{g.done ? t("Yours to spend. Enjoy it") : full ? t("Full. You did it") : t("of {0}, {1} to go", [money(g.target), money(g.target - saved)])}</small>
+        {!g.done && <button className="go" style={{ marginTop: 8 }} onClick={() => (full ? crack() : edit({ kind: "save", goalId: g.id }))}>{full ? t("Break the pot") : t("Put money in")}</button>}
+        <button className="soft" style={{ width: "100%" }} onClick={() => setAsk(true)}>{t("Delete")}</button>
       </div>
-      {ask && <Ask text={`Delete “${g.name}” and its ${mine.length} saving entries?`} yes="Delete goal" risk onYes={remove} onNo={() => setAsk(false)} />}
+      {ask && <Ask text={t("Delete “{0}” and its {1} saving entries?", [g.name, mine.length])} yes={t("Delete goal")} risk onYes={remove} onNo={() => setAsk(false)} />}
     </li>
   )
 }
@@ -83,18 +84,18 @@ export function Goals() {
   }
   return (
     <main className="view plain">
-      <h1>Goals</h1>
-      <p className="soft">Every goal gets its own pot. Fill it, then break it.</p>
+      <h1>{t("Goals")}</h1>
+      <p className="soft">{t("Every goal gets its own pot. Fill it, then break it.")}</p>
       <ul style={{ marginTop: 14 }}>{[...data.goals].sort((a, b) => Number(!!a.done) - Number(!!b.done)).map((g) => <GoalRow key={g.id} g={g} />)}</ul>
       {open ? (
         <form onSubmit={add}>
-          <label className="field"><span>What are you saving for?</span><input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="New phone" /></label>
-          <Rupees label="How much does it need?" value={target} onChange={setTarget} />
-          <Rupees label="Already saved, if any" value={have} onChange={setHave} />
-          <button className="go" disabled={!name.trim() || !toPaise(target)}>Make the pot</button>
+          <label className="field"><span>{t("What are you saving for?")}</span><input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder={t("New phone")} /></label>
+          <Rupees label={t("How much does it need?")} value={target} onChange={setTarget} />
+          <Rupees label={t("Already saved, if any")} value={have} onChange={setHave} />
+          <button className="go" disabled={!name.trim() || !toPaise(target)}>{t("Make the pot")}</button>
         </form>
       ) : (
-        <button className="go calm" onClick={() => setOpen(true)}>New goal</button>
+        <button className="go calm" onClick={() => setOpen(true)}>{t("New goal")}</button>
       )}
     </main>
   )

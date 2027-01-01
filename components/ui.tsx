@@ -1,5 +1,6 @@
 "use client"
 
+import { currentLang, locale, setLang, t, type Lang } from "@/lib/i18n"
 import { useEffect, useRef, type ReactNode } from "react"
 import { WALLS } from "@/lib/wall"
 import { useGalla } from "./state"
@@ -47,21 +48,23 @@ export function Swatches({ value, onPick }: { value: string; onPick: (hex: strin
   return (
     <div className="sws">
       {WALLS.map(([name, c]) => (
-        <button key={c} type="button" aria-label={name} title={name} aria-pressed={c === value} style={{ background: c }} onClick={() => onPick(c)} />
+        <button key={c} type="button" aria-label={t(name)} title={t(name)} aria-pressed={c === value} style={{ background: c }} onClick={() => onPick(c)} />
       ))}
-      <label className={own ? "on" : ""} title="Any colour">
-        <input type="color" aria-label="Any colour" value={value} onChange={(e) => onPick(e.target.value)} />
+      <label className={own ? "on" : ""} title={t("Any colour")}>
+        <input type="color" aria-label={t("Any colour")} value={value} onChange={(e) => onPick(e.target.value)} />
       </label>
     </div>
   )
 }
 export const wallName = (hex: string) => WALLS.find(([, c]) => c === hex)?.[0] ?? "Your own colour"
+/** In the chosen language. */
+export const wallLabel = (hex: string) => t(wallName(hex))
 
 export function Back({ title, children }: { title: string; children?: ReactNode }) {
   const { back } = useGalla()
   return (
     <>
-      <button className="back" onClick={back}>Back</button>
+      <button className="back" onClick={back}>{t("Back")}</button>
       <h1>{title}</h1>
       {children}
     </>
@@ -76,7 +79,7 @@ export function Ask({ text, yes, risk, onYes, onNo }: { text: string; yes: strin
     <dialog ref={ref} onClose={onNo}>
       <p>{text}</p>
       <button className={`go${risk ? " risk" : ""}`} onClick={onYes}>{yes}</button>
-      <button className="go calm" autoFocus onClick={onNo}>Keep as it is</button>
+      <button className="go calm" autoFocus onClick={onNo}>{t("Keep as it is")}</button>
     </dialog>
   )
 }
@@ -94,8 +97,22 @@ export function Rupees({ label, value, onChange, big, hint }: { label: string; v
 
 export const dayName = (d: string, today: string, o: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) => {
   const ago = (Date.parse(today) - Date.parse(d)) / 864e5
-  if (ago === 0) return "Today"
-  if (ago === 1) return "Yesterday"
-  return new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", d.slice(0, 4) === today.slice(0, 4) ? o : { ...o, year: "numeric" })
+  if (ago === 0) return t("Today")
+  if (ago === 1) return t("Yesterday")
+  return new Date(`${d}T00:00:00`).toLocaleDateString(locale(), d.slice(0, 4) === today.slice(0, 4) ? o : { ...o, year: "numeric" })
 }
-export const shortDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+export const shortDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(locale(), { day: "numeric", month: "short" })
+
+/** Switches the whole app between English and Hindi. */
+export function LanguageSwitch() {
+  const pick = (l: Lang) => {
+    setLang(l)
+    dispatchEvent(new Event("gallalang"))
+  }
+  return (
+    <div className="seg" role="group" aria-label="Language, भाषा">
+      <button type="button" lang="en" aria-pressed={currentLang() === "en"} onClick={() => pick("en")}>English</button>
+      <button type="button" lang="hi" aria-pressed={currentLang() === "hi"} onClick={() => pick("hi")}>हिन्दी</button>
+    </div>
+  )
+}
