@@ -1,10 +1,11 @@
+import { locale, t } from "./i18n"
 import { addMonths, ledger } from "./groups"
 import { inr } from "./galla"
 import { FUND, type Group, type Line } from "./types"
 
 export type Sheet = { title: string; label: string; big: string; sections: { title: string; rows: [string, string, string?][] }[] }
 
-export const monthName = (m: string, long = false) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-GB", { month: long ? "long" : "short", ...(long && { year: "numeric" }) })
+export const monthName = (m: string, long = false) => new Date(`${m}-01T00:00:00`).toLocaleDateString(locale(), { month: long ? "long" : "short", ...(long && { year: "numeric" }) })
 
 export const monthsOf = (g: Group) => {
   const out: string[] = []
@@ -21,29 +22,29 @@ export function pending(g: Group, lines: Line[], month: string) {
 /** What the shared summary says. `month` limits a flat to one page. Names the owner instead of "You". */
 export function sheetFor(g: Group, lines: Line[], today: string, owner: string, month?: string): Sheet {
   const k = ledger(g, lines)
-  const name = (id: string) => (id === FUND ? (g.type === "fest" ? "Fund" : "Pot") : id === "me" ? owner : g.people.find((p) => p.id === id)!.name)
+  const name = (id: string) => (id === FUND ? t(g.type === "fest" ? "Fund" : "Pot") : id === "me" ? owner : g.people.find((p) => p.id === id)!.name)
   const spends = k.lines.filter((l) => l.kind === "spend" && (!month || l.date.startsWith(month))).sort((a, b) => a.date.localeCompare(b.date) || a.at - b.at)
   const total = spends.reduce((a, l) => a + l.amount, 0)
-  const spending = { title: `Spending, ${inr(total)}`, rows: spends.slice(-40).map((l) => [l.what, inr(l.amount), `${name(l.by)} paid`] as [string, string, string]) }
-  if (spends.length > 40) spending.rows.unshift([`${spends.length - 40} earlier entries`, inr(spends.slice(0, -40).reduce((a, l) => a + l.amount, 0)), ""])
+  const spending = { title: t("Spending, {0}", [inr(total)]), rows: spends.slice(-40).map((l) => [l.what, inr(l.amount), t("{0} paid", [name(l.by)])] as [string, string, string]) }
+  if (spends.length > 40) spending.rows.unshift([t("{0} earlier entries", [spends.length - 40]), inr(spends.slice(0, -40).reduce((a, l) => a + l.amount, 0)), ""])
   if (g.type === "fest") {
     const late = pending(g, lines, today.slice(0, 7))
     return {
-      title: g.name, label: "Really left in the fund", big: inr(k.left),
+      title: g.name, label: t("Really left in the fund"), big: inr(k.left),
       sections: [
-        { title: "The fund", rows: [["Collected", inr(k.collected)], ["Spent", inr(k.spent)], ["In the account", inr(k.account)], ["Still to repay", inr(k.toRepay)], ...(k.holding ? ([["With family, in advance", inr(k.holding)]] as [string, string][]) : [])] },
-        ...(k.toRepay ? [{ title: "To be repaid", rows: g.people.filter((p) => k.owed[p.id] > 0).map((p) => [name(p.id), inr(k.owed[p.id])] as [string, string]) }] : []),
-        { title: "Given so far", rows: g.people.filter((p) => k.gave[p.id] || !p.left).map((p) => [name(p.id), inr(k.gave[p.id]), late.find((x) => x.id === p.id) ? `${inr(late.find((x) => x.id === p.id)!.amount)} pending` : ""] as [string, string, string]) },
+        { title: t("Fund"), rows: [[t("Collected"), inr(k.collected)], [t("Spent"), inr(k.spent)], [t("In the account"), inr(k.account)], [t("Still to repay"), inr(k.toRepay)], ...(k.holding ? ([[t("With family, in advance"), inr(k.holding)]] as [string, string][]) : [])] },
+        ...(k.toRepay ? [{ title: t("To be repaid"), rows: g.people.filter((p) => k.owed[p.id] > 0).map((p) => [name(p.id), inr(k.owed[p.id])] as [string, string]) }] : []),
+        { title: t("Given so far"), rows: g.people.filter((p) => k.gave[p.id] || !p.left).map((p) => [name(p.id), inr(k.gave[p.id]), late.find((x) => x.id === p.id) ? t("{0} pending", [inr(late.find((x) => x.id === p.id)!.amount)]) : ""] as [string, string, string]) },
         ...(spends.length ? [spending] : []),
       ],
     }
   }
   return {
-    title: month ? `${g.name}, ${monthName(month, true)}` : g.name, label: "Spent together", big: inr(total),
+    title: month ? `${g.name}, ${monthName(month, true)}` : g.name, label: t("Spent together"), big: inr(total),
     sections: [
-      { title: "To settle", rows: k.pays.length ? k.pays.map((p) => [`${name(p.from)} pays ${name(p.to)}`, inr(p.amount)] as [string, string]) : [["All settled", ""]] },
+      { title: t("To settle"), rows: k.pays.length ? k.pays.map((p) => [t("{0} pays {1}", [name(p.from), name(p.to)]), inr(p.amount)] as [string, string]) : [[t("All settled"), ""]] },
       ...(spends.length ? [spending] : []),
-      ...(g.holder ? [{ title: "The pot", rows: [[`Left, with ${name(g.holder)}`, inr(k.account)] as [string, string]] }] : []),
+      ...(g.holder ? [{ title: t("Pot"), rows: [[t("Left, with {0}", [name(g.holder)]), inr(k.account)] as [string, string]] }] : []),
     ],
   }
 }
@@ -65,7 +66,7 @@ export async function drawSheet(s: Sheet): Promise<Blob> {
   c.width = W
   c.height = 380 + rows + 110
   const x = c.getContext("2d", { willReadFrequently: true })! // drawn without the GPU, which makes saving much faster
-  const font = (px: number, w = 400) => (x.font = `${w} ${px}px "Anek Latin Variable", system-ui, sans-serif`)
+  const font = (px: number, w = 400) => (x.font = `${w} ${px}px "Anek Latin Variable", "Anek Devanagari Variable", system-ui, sans-serif`)
   const fit = (t: string, max: number) => {
     if (x.measureText(t).width <= max) return t
     while (t && x.measureText(`${t}…`).width > max) t = t.slice(0, -1)
@@ -109,6 +110,6 @@ export async function drawSheet(s: Sheet): Promise<Blob> {
   }
   x.fillStyle = soft
   font(27)
-  x.fillText("Made with Galla", P, c.height - 46)
+  x.fillText(t("Made with Galla"), P, c.height - 46)
   return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("no picture"))), "image/png"))
 }

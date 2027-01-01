@@ -3,11 +3,12 @@
 A free money app for your phone. It shows what you can spend today, and the day your money runs out.
 
 - No sign-up, no ads. Everything stays on your device.
-- Works offline and installs to the home screen.
+- Works offline, and an Install button puts it on the home screen.
 - Bills, loans and yearly costs are set aside before your daily number.
 - A month plan that starts from how you really spend.
 - Goal pots you fill and then break.
 - Shared ledgers for trips, flats and festivals: who paid, who owes whom, who still has to give. One person keeps them, and sends a summary picture.
+- English and Hindi, switched at any time.
 - Backup, restore, and export for Excel.
 
 ## Run it
@@ -30,6 +31,7 @@ The offline mode only works in a build, not in `npm run dev`.
 
 - `lib/galla.ts`: every money rule, as plain functions
 - `lib/groups.ts`: every rule for shared ledgers
+- `lib/hi.ts`: the Hindi text, keyed by the English. A test fails when a phrase is missing
 - `lib/store.ts`, `lib/backup.ts`: saving on the device, backup files, data from the old app
 - `components/`: screens
 - `docs/superpowers/`: the agreed design and build plan

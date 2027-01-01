@@ -1,5 +1,6 @@
 "use client"
 
+import { t } from "@/lib/i18n"
 import { useEffect, useState } from "react"
 import { cycle, newId, toPaise } from "@/lib/galla"
 import type { Entry } from "@/lib/types"
@@ -49,7 +50,7 @@ export function AddSheet({ start, close }: { start: Partial<Entry>; close: (then
     if (!(await save({ put: [["entries", e]] }))) return
     if (!old && !goal) setTimeout(() => pot.current?.coin(kind === "in" ? 1 : -1, coins), 200)
     say(
-      old ? "Changed" : early ? `Counted from payday, ${shortDate(c.next)}` : goal ? `${money(value)} put in ${goal.name}` : `${cat}, ${money(value)} ${kind === "in" ? "added" : "spent"}`,
+      old ? t("Changed") : early ? t("Counted from payday, {0}", [shortDate(c.next)]) : goal ? t("{0} put in {1}", [money(value), goal.name]) : `${t(cat)}, ${money(value)} ${kind === "in" ? t("added") : t("spent")}`,
       () => {
         save(old ? { put: [["entries", old]] } : { del: [["entries", e.id]] })
         if (!old && !goal) pot.current?.coin(kind === "in" ? -1 : 1, 1)
@@ -58,26 +59,26 @@ export function AddSheet({ start, close }: { start: Partial<Entry>; close: (then
   }
   const remove = async () => {
     close()
-    if (await save({ del: [["entries", old!.id]] })) say("Deleted", () => save({ put: [["entries", old!]] }))
+    if (await save({ del: [["entries", old!.id]] })) say(t("Deleted"), () => save({ put: [["entries", old!]] }))
   }
 
   const [whole, part] = (amt || "0").split(".")
   const text = `₹${Number(whole).toLocaleString("en-IN")}${part === undefined ? "" : `.${part}`}`
   const cats = kind === "in" ? IN : data.settings.cats
-  const title = goal ? `Put in ${goal.name}` : start.kind === "adjust" ? start.cat : "Savings"
+  const title = goal ? t("Put in {0}", [goal.name]) : t(start.kind === "adjust" ? start.cat! : "Savings")
   return (
-    <div className="over" role="dialog" aria-modal="true" aria-label={old ? "Change entry" : "Add money in or out"}>
+    <div className="over" role="dialog" aria-modal="true" aria-label={old ? t("Change entry") : t("Add money in or out")}>
       <div className="row">
         {fixed ? (
           <b style={{ fontSize: 18 }}>{title}</b>
         ) : (
           <div className="seg">
             {(["out", "in"] as const).map((k) => (
-              <button key={k} aria-pressed={kind === k} onClick={() => { setKind(k); setCat(k === "in" ? IN[0] : data.settings.cats[0]) }}>{k === "out" ? "Spent" : "Got"}</button>
+              <button key={k} aria-pressed={kind === k} onClick={() => { setKind(k); setCat(k === "in" ? IN[0] : data.settings.cats[0]) }}>{k === "out" ? t("Spent") : t("Got")}</button>
             ))}
           </div>
         )}
-        <button autoFocus style={{ fontWeight: 600, padding: "0 8px" }} onClick={() => close()}>Close</button>
+        <button autoFocus style={{ fontWeight: 600, padding: "0 8px" }} onClick={() => close()}>{t("Close")}</button>
       </div>
       <div className="amt">
         <output aria-live="polite" aria-label={text} style={{ fontSize: Math.max(40, 92 - Math.max(0, text.length - 3) * 9), fontStretch: `${Math.max(80, 118 - text.length * 5)}%` }}>
@@ -85,23 +86,23 @@ export function AddSheet({ start, close }: { start: Partial<Entry>; close: (then
         </output>
       </div>
       {!fixed && (
-        <div className="chips" role="group" aria-label="Category">
-          {[...new Set([...cats, ...(old && old.kind === kind ? [old.cat] : [])])].map((c) => <button key={c} aria-pressed={c === cat} onClick={() => setCat(c)}>{c}</button>)}
+        <div className="chips" role="group" aria-label={t("Category")}>
+          {[...new Set([...cats, ...(old && old.kind === kind ? [old.cat] : [])])].map((c) => <button key={c} aria-pressed={c === cat} onClick={() => setCat(c)}>{t(c)}</button>)}
         </div>
       )}
       <div className="meta">
-        <input type="date" aria-label="Date" value={date} max={today} onChange={(e) => e.target.value && e.target.value <= today && setDate(e.target.value)} />
-        <input aria-label="Note" placeholder="Note, if you like" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+        <input type="date" aria-label={t("Date")} value={date} max={today} onChange={(e) => e.target.value && e.target.value <= today && setDate(e.target.value)} />
+        <input aria-label={t("Note")} placeholder={t("Note, if you like")} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       <div className="keys">
         {KEYS.map((k) => (
-          <button key={k} aria-label={k === "<" ? "Delete digit" : undefined} onClick={() => press(k)}>
+          <button key={k} aria-label={k === "<" ? t("Delete digit") : undefined} onClick={() => press(k)}>
             {k === "<" ? <svg width="28" height="22" viewBox="0 0 28 22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 2h15a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9l-7-9zM13 8l6 6M19 8l-6 6" /></svg> : k}
           </button>
         ))}
       </div>
-      <button className="go" style={{ marginTop: 0 }} disabled={!value} onClick={submit}>Save</button>
-      {old && <button className="go risk" style={{ marginTop: 4 }} onClick={remove}>Delete this entry</button>}
+      <button className="go" style={{ marginTop: 0 }} disabled={!value} onClick={submit}>{t("Save")}</button>
+      {old && <button className="go risk" style={{ marginTop: 4 }} onClick={remove}>{t("Delete this entry")}</button>}
     </div>
   )
 }

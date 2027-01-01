@@ -1,5 +1,6 @@
 "use client"
 
+import { savedLang, setLang, t } from "@/lib/i18n"
 import { useCallback, useEffect, useState } from "react"
 import type { Entry } from "@/lib/types"
 import { Activity } from "./activity"
@@ -53,14 +54,14 @@ function Shell({ toast }: { toast: React.ReactNode }) {
           {view === "fix" && <Fix />}
           {view === "newgroup" && <NewGroup />}
           {group && <GroupPage key={group} id={group} />}
-          <nav className="tabs" aria-label="Galla">
+          <nav className="tabs" aria-label={"Galla"}>
             {TABS.map(([v, name]) =>
               v === "+" ? (
-                <button key={v} className="plus" aria-label="Add money in or out" onClick={() => edit({})}>
+                <button key={v} className="plus" aria-label={t("Add money in or out")} onClick={() => edit({})}>
                   <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 4v16M4 12h16" /></svg>
                 </button>
               ) : (
-                <button key={v} aria-current={tab === v ? "page" : undefined} onClick={() => view !== v && go(v)}>{name}</button>
+                <button key={v} aria-current={tab === v ? "page" : undefined} onClick={() => view !== v && go(v)}>{t(name)}</button>
               ),
             )}
           </nav>
@@ -73,6 +74,14 @@ function Shell({ toast }: { toast: React.ReactNode }) {
 }
 
 export default function App() {
+  const [, redraw] = useState(0)
+  useEffect(() => {
+    setLang(savedLang())
+    const change = () => redraw((n) => n + 1)
+    change()
+    addEventListener("gallalang", change)
+    return () => removeEventListener("gallalang", change)
+  }, [])
   useEffect(() => {
     if (document.readyState === "complete") keepForOffline()
     else addEventListener("load", keepForOffline, { once: true })
@@ -82,7 +91,7 @@ export default function App() {
       splash={(error) => (
         <div className="splash">
           <div style={{ width: 120, margin: "0 auto" }}><PotArt level={0.5} id="splash" /></div>
-          {error ? <p>Galla cannot save on this browser. Private browsing often blocks it. Open Galla in a normal window.</p> : <h1>Galla</h1>}
+          {error ? <p>{t("Galla cannot save on this browser. Private browsing often blocks it. Open Galla in a normal window.")}</p> : <h1>{"Galla"}</h1>}
         </div>
       )}
       welcome={(done) => <Welcome done={done} />}

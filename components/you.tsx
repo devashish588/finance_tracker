@@ -1,13 +1,15 @@
 "use client"
 
+import { locale, t } from "@/lib/i18n"
 import { useRef, useState } from "react"
 import { catchUp, cycle, keepLeft, summary, toPaise } from "@/lib/galla"
 import { parseBackup, toBackup, toCsv } from "@/lib/backup"
 import { owedToMe } from "@/lib/groups"
 import { eraseAll } from "@/lib/store"
 import type { Data } from "@/lib/types"
+import { InstallButton } from "./install"
 import { useGalla } from "./state"
-import { Ask, Back, Rupees, Swatches, wallName } from "./ui"
+import { Ask, Back, Rupees, Swatches, wallLabel, LanguageSwitch } from "./ui"
 
 export async function saveFile(name: string, text: string | Blob, type: string) {
   const file = new File([text], name, { type })
@@ -44,49 +46,52 @@ export function You() {
     if (!file) return
     try {
       const d = parseBackup(await file.text())
-      setAsk({ text: `Replace everything in Galla with this backup of ${d.entries.length} entries?`, yes: "Replace my data", risk: true, run: async () => { if (await replace(d)) say("Backup restored") } })
+      setAsk({ text: t("Replace everything in Galla with this backup of {0} entries?", [d.entries.length]), yes: t("Replace my data"), risk: true, run: async () => { if (await replace(d)) say(t("Backup restored")) } })
     } catch (e) {
-      say((e as Error).message)
+      say(t((e as Error).message))
     }
   }
   const backup = async () => {
     if (await saveFile(`galla-${today}.json`, toBackup(raw), "application/json")) save({}, { backupAt: Date.now() })
   }
   const link = (title: string, small: string, run: () => void) => (
-    <li><button className="item" onClick={run}><span>{title}<small>{small}</small></span><b>Open</b></button></li>
+    <li><button className="item" onClick={run}><span>{title}<small>{small}</small></span><b>{t("Open")}</b></button></li>
   )
   return (
     <main className="view plain">
-      <h1>You</h1>
-      <h2>Colour, <span className="soft">{wallName(s.wall)}</span></h2>
+      <h1>{t("You")}</h1>
+      <InstallButton className="go" />
+      <h2>Language, भाषा</h2>
+      <LanguageSwitch />
+      <h2>{t("Colour,")}{" "}<span className="soft">{wallLabel(s.wall)}</span></h2>
       <Swatches value={s.wall} onPick={(wall) => save({}, { wall })} />
-      <h2>Money</h2>
+      <h2>{t("Money")}</h2>
       <ul className="list">
-        {link("Plan my month", "What to save, what to spend a day", () => go("plan"))}
-        {link("Bills", `${data.bills.length || "No"} bill${data.bills.length === 1 ? "" : "s"}, including loans and yearly costs`, () => go("bills"))}
-        {link("My money does not match", "Forgot some entries? Type what you have", () => go("fix"))}
+        {link(t("Plan my month"), t("What to save, what to spend a day"), () => go("plan"))}
+        {link(t("Bills"), data.bills.length ? t("{0} saved, including loans and yearly costs", [data.bills.length]) : t("Rent, loans and yearly costs"), () => go("bills"))}
+        {link(t("My money does not match"), t("Forgot some entries? Type what you have"), () => go("fix"))}
       </ul>
       <label className="field">
-        <span>My money arrives on day</span>
-        <select value={s.payday} onChange={(e) => setPayday(Number(e.target.value))}>{Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}{i > 27 ? " or the last day" : ""}</option>)}</select>
+        <span>{t("My money arrives on day")}</span>
+        <select value={s.payday} onChange={(e) => setPayday(Number(e.target.value))}>{Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}{i > 27 ? t(" or the last day") : ""}</option>)}</select>
       </label>
-      <label className="check"><span>Hide all amounts</span><input type="checkbox" checked={s.hide} onChange={(e) => save({}, { hide: e.target.checked })} /></label>
-      <h2>Categories</h2>
-      <p className="soft"><small>Tap one to remove it. Old entries keep their category.</small></p>
+      <label className="check"><span>{t("Hide all amounts")}</span><input type="checkbox" checked={s.hide} onChange={(e) => save({}, { hide: e.target.checked })} /></label>
+      <h2>{t("Categories")}</h2>
+      <p className="soft"><small>{t("Tap one to remove it. Old entries keep their category.")}</small></p>
       <div className="chips wrap" style={{ marginTop: 6 }}>
-        {s.cats.map((c) => <button key={c} disabled={s.cats.length === 1} aria-label={`Remove ${c}`} onClick={() => { save({}, { cats: s.cats.filter((x) => x !== c) }); say(`${c} removed`, () => save({}, { cats: s.cats })) }}>{c} ×</button>)}
+        {s.cats.map((c) => <button key={c} disabled={s.cats.length === 1} aria-label={t("Remove {0}", [t(c)])} onClick={() => { save({}, { cats: s.cats.filter((x) => x !== c) }); say(t("{0} removed", [t(c)]), () => save({}, { cats: s.cats })) }}>{t(c)} ×</button>)}
       </div>
       <form className="row" style={{ alignItems: "flex-end" }} onSubmit={(e) => { e.preventDefault(); const c = cat.trim(); if (c && !s.cats.some((x) => x.toLowerCase() === c.toLowerCase())) save({}, { cats: [...s.cats, c] }); setCat("") }}>
-        <label className="field" style={{ flex: 1 }}><span>New category</span><input value={cat} maxLength={24} onChange={(e) => setCat(e.target.value)} placeholder="Chai" /></label>
-        <button className="go" style={{ width: "auto", padding: "0 20px" }} disabled={!cat.trim()}>Add</button>
+        <label className="field" style={{ flex: 1 }}><span>{t("New category")}</span><input value={cat} maxLength={24} onChange={(e) => setCat(e.target.value)} placeholder={t("Chai")} /></label>
+        <button className="go" style={{ width: "auto", padding: "0 20px" }} disabled={!cat.trim()}>{t("Add")}</button>
       </form>
-      <h2>Your data</h2>
-      <p className="soft"><small>Everything stays on this phone. If you lose the phone without a backup, it is gone.{s.backupAt ? ` Last backup ${new Date(s.backupAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.` : ""}</small></p>
-      <button className="go" onClick={backup}>Save a backup</button>
-      <button className="go calm" onClick={() => picker.current!.click()}>Restore a backup</button>
+      <h2>{t("Your data")}</h2>
+      <p className="soft"><small>{t("Everything stays on this phone. If you lose the phone without a backup, it is gone.{0}", [s.backupAt ? t(" Last backup {0}.", [new Date(s.backupAt).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" })]) : ""])}</small></p>
+      <button className="go" onClick={backup}>{t("Save a backup")}</button>
+      <button className="go calm" onClick={() => picker.current!.click()}>{t("Restore a backup")}</button>
       <input ref={picker} type="file" accept=".json,application/json" hidden onChange={(e) => { restore(e.target.files?.[0]); e.target.value = "" }} />
-      <button className="go calm" onClick={() => saveFile(`galla-${today}.csv`, `\ufeff${toCsv(data.entries)}`, "text/csv")}>Export for Excel</button>
-      <button className="go risk" onClick={() => setAsk({ text: "Delete every entry, bill, goal and group from this phone? This cannot be undone.", yes: "Delete everything", risk: true, run: async () => { await eraseAll(); location.replace("/") } })}>Delete everything</button>
+      <button className="go calm" onClick={() => saveFile(`galla-${today}.csv`, `\ufeff${toCsv(data.entries)}`, "text/csv")}>{t("Export for Excel")}</button>
+      <button className="go risk" onClick={() => setAsk({ text: t("Delete every entry, bill, goal and group from this phone? This cannot be undone."), yes: t("Delete everything"), risk: true, run: async () => { await eraseAll(); location.replace("/") } })}>{t("Delete everything")}</button>
       {ask && <Ask text={ask.text} yes={ask.yes} risk={ask.risk} onYes={() => { setAsk(null); ask.run() }} onNo={() => setAsk(null)} />}
     </main>
   )
@@ -109,18 +114,15 @@ export function Fix() {
     const old = { ask: data.settings.ask, counted: data.settings.counted }
     if (!(await save({ put: add.map((e) => ["entries", e]) }, settings))) return
     go("home")
-    say("Matched to what you have", () => save({ del: add.map((e) => ["entries", e.id]) }, old))
+    say(t("Matched to what you have"), () => save({ del: add.map((e) => ["entries", e.id]) }, old))
   }
   return (
     <main className="view plain">
-      <Back title="How much do you have now?" />
-      <p className="soft" style={{ marginTop: 6 }}>Count your bank, UPI wallets and cash together. Leave out money you have put in savings.</p>
-      <Rupees big label="I have" value={text} onChange={setText} />
-      <p style={{ marginTop: 12 }} aria-live="polite">
-        Galla expected {money(expected)}.{owed > 0 ? ` Another ${money(owed)} is coming back from your groups.` : owed < 0 ? ` That includes ${money(-owed)} you hold or owe in your groups.` : ""}{" "}
-        {entered && (diff === 0 ? "It matches." : diff > 0 ? `You have ${money(diff)} more, so it will be added.` : data.settings.ask || unpaid ? "Galla will start from your number, and add your salary when you enter it." : `${money(-diff)} went unrecorded. It will be spread over the days since your last entry, so your pace stays honest.`)}
-      </p>
-      <button className="go" disabled={!entered} onClick={use}>Use my number</button>
+      <Back title={t("How much do you have now?")} />
+      <p className="soft" style={{ marginTop: 6 }}>{t("Count your bank, UPI wallets and cash together. Leave out money you have put in savings.")}</p>
+      <Rupees big label={t("I have")} value={text} onChange={setText} />
+      <p style={{ marginTop: 12 }} aria-live="polite">{t("Galla expected {0}.{1} {2}", [money(expected), owed > 0 ? t(" Another {0} is coming back from your groups.", [money(owed)]) : owed < 0 ? t(" That includes {0} you hold or owe in your groups.", [money(-owed)]) : "", entered && (diff === 0 ? t("It matches.") : diff > 0 ? t("You have {0} more, so it will be added.", [money(diff)]) : data.settings.ask || unpaid ? t("Galla will start from your number, and add your salary when you enter it.") : t("{0} went unrecorded. It will be spread over the days since your last entry, so your pace stays honest.", [money(-diff)]))])}</p>
+      <button className="go" disabled={!entered} onClick={use}>{t("Use my number")}</button>
     </main>
   )
 }

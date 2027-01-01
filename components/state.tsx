@@ -1,5 +1,6 @@
 "use client"
 
+import { t } from "@/lib/i18n"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { inr, inr0, rollover, todayStr } from "@/lib/galla"
 import { dueRepeats, myEntries } from "@/lib/groups"
@@ -110,7 +111,7 @@ export function GallaProvider({ children, welcome, splash }: { children: (toast:
         return true
       } catch {
         await refresh()
-        say("That could not be saved. Your phone may be out of space.")
+        say(t("That could not be saved. Your phone may be out of space."))
         return false
       }
     },
@@ -123,7 +124,7 @@ export function GallaProvider({ children, welcome, splash }: { children: (toast:
         setData(d)
         return true
       } catch {
-        say("That could not be saved. Your phone may be out of space.")
+        say(t("That could not be saved. Your phone may be out of space."))
         return false
       }
     },
@@ -160,9 +161,7 @@ export function GallaProvider({ children, welcome, splash }: { children: (toast:
             toast.undo!()
             setToast(null)
           }}
-        >
-          Undo
-        </button>
+        >{t("Undo")}</button>
       )}
     </div>
   )
