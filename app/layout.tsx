@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 import "@fontsource-variable/anek-latin/wdth.css"
 import "@fontsource-variable/anek-devanagari/wdth.css"
 import { catchInstall } from "@/lib/install-script"
+import { earlyPaint } from "@/lib/wall"
 import "./globals.css"
 
 export const metadata: Metadata = {
@@ -11,13 +12,13 @@ export const metadata: Metadata = {
   icons: { icon: "/icon-192.png", apple: "/icon-180.png" },
   appleWebApp: { capable: true, title: "Galla", statusBarStyle: "black-translucent" },
 }
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f7b500" }
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#ff8426" }
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en-IN" suppressHydrationWarning>
       <body>
-        <script dangerouslySetInnerHTML={{ __html: catchInstall }} />
+        <script dangerouslySetInnerHTML={{ __html: `${catchInstall};${earlyPaint}` }} />
         {children}
       </body>
     </html>

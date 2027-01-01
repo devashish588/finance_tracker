@@ -61,6 +61,7 @@ function Shell({ toast }: { toast: React.ReactNode }) {
           {view === "newgroup" && <NewGroup />}
           {group && <GroupPage key={group} id={group} />}
           <nav className="tabs" aria-label={"Galla"}>
+            <i className="dash" style={{ transform: `translateX(${TABS.findIndex(([v]) => v === tab) * 100}%)` }} />
             {TABS.map(([v, name]) =>
               v === "+" ? (
                 <button key={v} className="plus" aria-label={t("Add money in or out")} onClick={() => edit({})}>

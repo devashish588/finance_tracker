@@ -36,7 +36,7 @@ export function Forecast() {
     <main className="view plain">
       <Back title={s.left <= 0 ? t("Your spending money is finished") : short ? t("You hit zero on {0}", [shortDate(f.zero!)]) : t("Your money lasts until payday")} />
       <p className="soft" aria-live="polite" style={{ marginTop: 4 }}>
-        {s.left <= 0 ? t("Payday is {0}, in {1} days", [shortDate(s.cycle.next), s.cycle.left]) : short ? t("{0} days before payday", [daysBetween(f.zero!, s.cycle.next)]) : t("{0} left when {1} comes", [money0(s.left - until * x), shortDate(s.cycle.next)])}
+        {s.left <= 0 ? t("Payday is {0}, in {1} days", [shortDate(s.cycle.next), s.cycle.left]) : short ? daysBetween(f.zero!, s.cycle.next) === 1 ? t("One day before payday") : t("{0} days before payday", [daysBetween(f.zero!, s.cycle.next)]) : t("{0} left when {1} comes", [money0(s.left - until * x), shortDate(s.cycle.next)])}
       </p>
       {s.left > 0 && (
         <>
@@ -44,8 +44,8 @@ export function Forecast() {
             {p.ready && f.early && <path d={`M${X(gone)} ${Y(s.left)}L${clampX(f.early)} ${H}L${clampX(f.late)} ${H}Z`} fill="var(--ink)" opacity=".1" />}
             <path d={`M4 ${H}H${W - 4}`} stroke="var(--line)" strokeWidth="1.5" />
             <path d={`M${X(s.cycle.days)} 14V${H}`} stroke="var(--soft)" strokeDasharray="2 4" />
-            <path d={`M${past.join("L")}`} fill="none" stroke="var(--ink)" strokeWidth="2.5" strokeLinejoin="round" />
-            <path d={`M${X(gone)} ${Y(s.left)}L${X(stop)} ${Y(rest)}`} stroke="var(--ink)" strokeWidth="2.5" strokeDasharray="5 5" />
+            <path className="draw" pathLength="1" d={`M${past.join("L")}`} fill="none" stroke="var(--ink)" strokeWidth="2.5" strokeLinejoin="round" />
+            <path d={`M${X(gone)} ${Y(s.left)}L${X(stop)} ${Y(rest)}`} stroke="var(--ink)" strokeWidth="2.5" strokeDasharray="5 5" className="then" />
             <circle cx={X(gone)} cy={Y(s.left)} r="5" fill="var(--ink)" stroke="var(--bg)" strokeWidth="2" />
             {rest < 1 && <circle cx={X(stop)} cy={H} r="6" fill={short ? "var(--bad)" : "var(--ink)"} stroke="var(--bg)" strokeWidth="2" />}
             <text className="k" x={gone / end > 0.6 ? X(gone) - 6 : X(gone) + 6} y={Math.max(26, Y(s.left) - 9)} textAnchor={gone / end > 0.6 ? "end" : "start"}>{t("Today {0}", [money0(s.left)])}</text>

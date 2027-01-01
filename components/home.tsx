@@ -39,6 +39,14 @@ export function Home({ hidden }: { hidden: boolean }) {
   }, [pot])
   useEffect(() => pot.current?.level(s.level), [pot, s.level])
 
+  // The big number shrinks into a header as the list comes up, and stays there.
+  const scrolled = () => {
+    const el = view.current!, y = el.scrollTop
+    el.style.setProperty("--k", String(Math.max(0, Math.min(1, (y - 60) / 230))))
+    el.toggleAttribute("data-small", y > 290)
+    pot.current?.tilt(Math.max(0, Math.min(1, y / 300)))
+  }
+
   const p = pace(data, today)
   const f = forecast(s.left, p.perDay, p.days, today)
   const short = f.zero && f.zero < s.cycle.next
@@ -53,18 +61,22 @@ export function Home({ hidden }: { hidden: boolean }) {
   const days = s.cycle.left > 1 ? t("{0} days", [s.cycle.left]) : t("{0} day", [1])
 
   return (
-    <main className="view" hidden={hidden} ref={view} onScroll={() => pot.current?.tilt(Math.min(1, view.current!.scrollTop / 300))}>
-      <div className="stage">
+    <main className="view" hidden={hidden} ref={view} onScroll={scrolled}>
+      <div className="top">
+        <i className="strip" />
+        <span className="mini" aria-hidden="true">{over ? t("Over for today by") : t("Safe to spend today")}</span>
         <div className="hd">
-          <div className="row" style={{ alignItems: "flex-start" }}>
+          <div className="row away" style={{ alignItems: "flex-start" }}>
             <span>{over ? t("Over for today by") : t("Safe to spend today")}</span>
             <button style={{ marginTop: -11, fontWeight: 600 }} onClick={() => save({}, { hide: !data.settings.hide })}>{data.settings.hide ? t("Show") : t("Hide")}</button>
           </div>
           <Roll text={money0(Math.abs(s.safe))} width={s.perDay > 0 ? 75 + 50 * Math.max(0, Math.min(1, s.safe / s.perDay)) : 75} />
-          <div>
+          <div className="away">
             {data.settings.unset ? t("Set up your own money to see this") : !over ? t("{0} left for {1}", [money0(s.left), days]) : s.left <= 0 ? t("Your spending money is finished, with {0} to go", [days]) : s.cycle.left > 1 ? t("Tomorrow starts at {0}", [money0(tomorrow)]) : t("New money starts tomorrow")}
           </div>
         </div>
+      </div>
+      <div className="stage">
         <div className="potbox" ref={box}>{!solid && <PotArt level={s.level} id="homepot" />}</div>
       </div>
       <div className="sheet">

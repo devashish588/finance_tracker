@@ -1,16 +1,17 @@
 "use client"
 
 import { t } from "@/lib/i18n"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { catchUp, cycle, inr, todayStr, toPaise } from "@/lib/galla"
 import { DEFAULT_CATS } from "@/lib/backup"
 import { importOld } from "@/lib/store"
 import type { Data } from "@/lib/types"
-import { HALDI, paintWall } from "@/lib/wall"
+import { WALL, paintWall } from "@/lib/wall"
 import { signIn, useAccount } from "./account"
 import { InstallButton } from "./install"
 import { useGalla } from "./state"
-import { PotArt, Rupees, Swatches, wallLabel, LanguageSwitch } from "./ui"
+import { Story } from "./story"
+import { Rupees, Swatches, wallLabel } from "./ui"
 
 /** For someone who joined a group first and now sets up their own money. */
 export function Setup() {
@@ -28,8 +29,10 @@ export function Setup() {
 
 export function Welcome({ done }: { done: (d: Data) => Promise<boolean> }) {
   const { ready, account } = useAccount()
+  const form = useRef<HTMLFormElement>(null)
   const [step, setStep] = useState(0)
-  const [wall, setWall] = useState(HALDI)
+  useEffect(() => void form.current?.scrollTo(0, 0), [step])
+  const [wall, setWall] = useState(WALL)
   const [payday, setPayday] = useState(1)
   const [income, setIncome] = useState("")
   const [have, setHave] = useState("")
@@ -59,17 +62,17 @@ export function Welcome({ done }: { done: (d: Data) => Promise<boolean> }) {
     else finish()
   }
   return (
-    <form className="app hello" onSubmit={next}>
+    <form className={`app hello${step ? "" : " tale"}`} ref={form} onSubmit={next}>
       {step === 0 && (
         <>
-          <div className="row" style={{ alignItems: "flex-start" }}>
-            <PotArt level={0.55} id="hello" />
-            <div style={{ color: "var(--ink)" }} className="langbox"><LanguageSwitch /></div>
+          <Story scroller={form} wall={wall}>
+            <p>{t("And the day your money runs out, early enough to change it. Free, no sign-up, and everything stays on this phone.")}</p>
+          </Story>
+          <div className="pick">
+            <h2>{t("Pick your colour, {0}", [wallLabel(wall)])}</h2>
+            <Swatches value={wall} onPick={(w) => { setWall(w); paintWall(w) }} />
+            <InstallButton className="plainbtn" />
           </div>
-          <h1 style={{ marginTop: 20, fontSize: 38 }}>{t("Galla tells you what you can spend today")}</h1>
-          <p style={{ margin: "10px 0 20px" }}>{t("And the day your money runs out, early enough to change it. Free, no sign-up, and everything stays on this phone.")}</p>
-          <b>{t("Pick your colour, {0}", [wallLabel(wall)])}</b>
-          <Swatches value={wall} onPick={(w) => { setWall(w); paintWall(w) }} />
         </>
       )}
       {step === 1 && (
@@ -90,11 +93,12 @@ export function Welcome({ done }: { done: (d: Data) => Promise<boolean> }) {
           {failed && <p role="alert" style={{ marginTop: 12 }}>{t("That could not be saved. Your phone may be out of space.")}</p>}
         </>
       )}
-      <div style={{ height: 24, flex: "none" }} />
+      {step > 0 && <div style={{ height: 24, flex: "none" }} />}
+      <div className="foot">
       <button className="go" disabled={busy || (step === 2 && have === "")}>{step === 2 ? t("Show my daily number") : t("Next")}</button>
       {step === 0 && ready && !account && <button type="button" className="plainbtn" onClick={() => signIn("/")}>{t("I already have an account")}</button>}
-      {step === 0 && <InstallButton className="plainbtn" />}
-      {step > 0 && <button type="button" style={{ marginTop: 6, fontWeight: 600 }} onClick={() => setStep(step - 1)}>{t("Back")}</button>}
+      {step > 0 && <button type="button" className="plainbtn" onClick={() => setStep(step - 1)}>{t("Back")}</button>}
+      </div>
     </form>
   )
 }

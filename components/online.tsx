@@ -7,7 +7,7 @@ import { locale, t } from "@/lib/i18n"
 import { snapshot, write } from "@/lib/store"
 import { call, shareGroup, visitor } from "@/lib/sync"
 import { FUND, ME, type Group, type Line, type Person } from "@/lib/types"
-import { HALDI } from "@/lib/wall"
+import { WALL } from "@/lib/wall"
 import { problemText, signIn, useAccount } from "./account"
 import { useGalla } from "./state"
 import { Ask, Back, LanguageSwitch, PotArt } from "./ui"
@@ -68,7 +68,7 @@ export function Join({ token }: { token: string }) {
   const signedIn = !!account && !again
   const open = async (id: string, role: string) => {
     const now = await snapshot()
-    if (!now.settings) await write({ put: [["kv", { id: "settings", ...visitor(todayStr(), DEFAULT_CATS, HALDI) }]] })
+    if (!now.settings) await write({ put: [["kv", { id: "settings", ...visitor(todayStr(), DEFAULT_CATS, WALL) }]] })
     await run(true)
     dispatchEvent(new Event("galladata"))
     location.hash = role === "waiting" ? "" : `group-${id}`
