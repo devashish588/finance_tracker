@@ -2,7 +2,7 @@
 export const hi: Record<string, string> = {
   // Everyday words
   "Home": "होम", "Activity": "हिसाब", "Goals": "लक्ष्य", "You": "आप", "you": "आप", "Me": "मैं", "Back": "वापस", "Close": "बंद करें", "Save": "सेव करें", "Cancel": "रहने दें",
-  "Delete": "हटाएँ", "Open": "खोलें", "See": "देखें", "Set": "भरें", "Add": "जोड़ें", "Start": "शुरू करें", "Stop": "रोकें", "Next": "आगे", "Done": "हो गया", "Undo": "वापस लें", "Show": "दिखाएँ", "Hide": "छिपाएँ",
+  "Delete": "हटाएँ", "Add": "जोड़ें", "Start": "शुरू करें", "Stop": "रोकें", "Next": "आगे", "Done": "हो गया", "Undo": "वापस लें", "Show": "दिखाएँ", "Hide": "छिपाएँ",
   "Remove": "हटाएँ", "Today": "आज", "Yesterday": "कल", "Tomorrow": "कल", "Date": "तारीख", "Day": "तारीख", "Month": "महीना", "Name": "नाम", "Note": "नोट", "Amount": "रकम", "Total": "कुल", "Money": "पैसा",
   "Category": "किस चीज़ पर", "Savings": "बचत", "Changed": "बदल दिया", "Deleted": "हटा दिया", "added": "जोड़े गए", "spent": "खर्च", "Spent": "खर्च", "Got": "मिला", "Before": "पिछला", "After": "अगला",
   // Categories

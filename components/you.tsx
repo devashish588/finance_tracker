@@ -11,7 +11,7 @@ import { useAccount } from "./account"
 import { AccountCard } from "./online"
 import { InstallButton } from "./install"
 import { useGalla } from "./state"
-import { Ask, Back, Rupees, Swatches, wallLabel, LanguageSwitch } from "./ui"
+import { Ask, Back, Chevron, Rupees, Swatches, wallLabel, LanguageSwitch } from "./ui"
 
 export async function saveFile(name: string, text: string | Blob, type: string) {
   const file = new File([text], name, { type })
@@ -58,12 +58,12 @@ export function You() {
     if (await saveFile(`galla-${today}.json`, toBackup(raw), "application/json")) save({}, { backupAt: Date.now() })
   }
   const link = (title: string, small: string, run: () => void) => (
-    <li><button className="item" onClick={run}><span>{title}<small>{small}</small></span><b>{t("Open")}</b></button></li>
+    <li><button className="item" onClick={run}><span>{title}<small>{small}</small></span><Chevron /></button></li>
   )
   return (
     <main className="view plain">
       <h1>{t("You")}</h1>
-      <InstallButton className="go" />
+      <InstallButton className="go calm" />
       <AccountCard />
       <h2>Language, भाषा</h2>
       <LanguageSwitch />
@@ -91,7 +91,7 @@ export function You() {
       </form>
       <h2>{t("Your data")}</h2>
       <p className="soft"><small>{account ? t("Your entries are also in your account. A backup file is an extra copy.") : t("Everything stays on this phone. If you lose the phone without a backup, it is gone.{0}", [s.backupAt ? t(" Last backup {0}.", [new Date(s.backupAt).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" })]) : ""])}</small></p>
-      <button className="go" onClick={backup}>{t("Save a backup")}</button>
+      <button className="go calm" onClick={backup}>{t("Save a backup")}</button>
       <button className="go calm" onClick={() => picker.current!.click()}>{t("Restore a backup")}</button>
       <input ref={picker} type="file" accept=".json,application/json" hidden onChange={(e) => { restore(e.target.files?.[0]); e.target.value = "" }} />
       <button className="go calm" onClick={() => saveFile(`galla-${today}.csv`, `\ufeff${toCsv(data.entries)}`, "text/csv")}>{t("Export for Excel")}</button>

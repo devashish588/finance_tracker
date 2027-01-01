@@ -1,7 +1,7 @@
 "use client"
 
 import { currentLang, locale, setLang, t, type Lang } from "@/lib/i18n"
-import { useEffect, useRef, type ReactNode } from "react"
+import { useEffect, useRef, type FormEvent, type PointerEvent, type ReactNode } from "react"
 import { bandOf, WALLS } from "@/lib/wall"
 import { useGalla } from "./state"
 
@@ -28,7 +28,7 @@ export function PotArt({ level, id }: { level: number; id: string }) {
 /** A number whose digits roll to their new value. */
 export function Roll({ text, width }: { text: string; width: number }) {
   return (
-    <div className={`roll${text.length > 6 ? " long" : ""}`} style={{ fontStretch: `${Math.round(width)}%` }}>
+    <div className={`roll${text.length > 6 ? " long" : text.length > 4 ? " mid" : ""}`} style={{ fontStretch: `${Math.round(width)}%` }}>
       <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}>{text}</span>
       {[...text].map((c, i) =>
         /\d/.test(c) ? (
@@ -42,6 +42,8 @@ export function Roll({ text, width }: { text: string; width: number }) {
     </div>
   )
 }
+
+export const Chevron = () => <svg className="chev" width="9" height="16" viewBox="0 0 9 16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m1.5 1.5 6 6.5-6 6.5" /></svg>
 
 export function Swatches({ value, onPick }: { value: string; onPick: (hex: string) => void }) {
   const own = !WALLS.some(([, c]) => c === value)
@@ -114,5 +116,46 @@ export function LanguageSwitch() {
       <button type="button" lang="en" aria-pressed={currentLang() === "en"} onClick={() => pick("en")}>English</button>
       <button type="button" lang="hi" aria-pressed={currentLang() === "hi"} onClick={() => pick("hi")}>हिन्दी</button>
     </div>
+  )
+}
+
+/** A panel that rises from the bottom. Swipe its head down, or tap above it, to close. Short pulls spring back. */
+export function Panel({ label, head, close, onSubmit, children }: { label: string; head: ReactNode; close: () => void; onSubmit?: (e: FormEvent) => void; children: ReactNode }) {
+  const panel = useRef<HTMLDivElement & HTMLFormElement>(null)
+  const from = useRef<{ y: number; at: number } | null>(null)
+  const gone = useRef(false)
+  const shut = () => {
+    if (gone.current) return // closing goes one step back, so never twice
+    gone.current = true
+    close()
+  }
+  const hold = (e: PointerEvent) => {
+    if (gone.current || (e.target as Element).closest("button") || panel.current!.scrollTop > 0) return
+    from.current = { y: e.clientY, at: e.timeStamp }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const pull = (e: PointerEvent) => {
+    if (!from.current) return
+    panel.current!.style.transition = "none"
+    panel.current!.style.transform = `translateY(${Math.max(0, e.clientY - from.current.y)}px)`
+  }
+  const letGo = (e: PointerEvent) => {
+    if (!from.current) return
+    const by = e.clientY - from.current.y, speed = by / Math.max(1, e.timeStamp - from.current.at)
+    from.current = null
+    const el = panel.current!, leave = e.type === "pointerup" && (by > 140 || (by > 40 && speed > 0.5))
+    el.style.transition = leave ? "transform .2s ease-in" : "transform .6s var(--spring)"
+    el.style.transform = leave ? "translateY(100%)" : ""
+    if (leave) setTimeout(shut, reduced() ? 0 : 180)
+  }
+  const Tag = onSubmit ? "form" : "div"
+  return (
+    <>
+      <div className="shade" onClick={shut} />
+      <Tag className="over" ref={panel} role="dialog" aria-modal="true" aria-label={label} onSubmit={onSubmit}>
+        <div className="grab" onPointerDown={hold} onPointerMove={pull} onPointerUp={letGo} onPointerCancel={letGo}>{head}</div>
+        {children}
+      </Tag>
+    </>
   )
 }

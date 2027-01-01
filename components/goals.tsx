@@ -1,7 +1,7 @@
 "use client"
 
 import { t } from "@/lib/i18n"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { newId, toPaise } from "@/lib/galla"
 import type { Goal } from "@/lib/types"
 import { useGalla } from "./state"
@@ -37,12 +37,26 @@ function smash(el: HTMLElement) {
 }
 
 function GoalRow({ g }: { g: Goal }) {
-  const { data, save, money, edit, say } = useGalla()
+  const { data, save, money, edit, say, pot } = useGalla()
   const box = useRef<HTMLDivElement>(null)
   const [ask, setAsk] = useState(false)
   const mine = data.entries.filter((e) => e.goalId === g.id)
   const saved = g.start + mine.reduce((a, e) => a + e.amount, 0)
   const full = saved >= g.target
+  const level = Math.min(1, saved / g.target)
+  const [clay, setClay] = useState("")
+  // Home keeps the one 3D pot of the app. Goals borrow pictures from it, once it is ready.
+  useEffect(() => {
+    let tries = 0
+    const ask = () => {
+      if (!pot.current) return ++tries > 40 && clearInterval(wait)
+      clearInterval(wait)
+      setClay(pot.current.picture(level))
+    }
+    const wait = setInterval(ask, 150)
+    ask()
+    return () => clearInterval(wait)
+  }, [pot, level])
   const crack = () => {
     if (!reduced()) smash(box.current!)
     save({ put: [["goals", { ...g, done: true }]] })
@@ -54,13 +68,13 @@ function GoalRow({ g }: { g: Goal }) {
   return (
     <li className="goal">
       <div className="gp" ref={box}>
-        <div style={{ height: "100%", visibility: g.done ? "hidden" : "visible" }}><PotArt level={Math.min(1, saved / g.target)} id={`p-${g.id}`} /></div>
+        <div style={{ height: "100%", visibility: g.done ? "hidden" : "visible" }}>{clay ? <img src={clay} alt="" /> : <PotArt level={level} id={`p-${g.id}`} />}</div>
       </div>
       <div>
         <b>{g.name}</b>
         <div className="num" style={{ fontSize: 26, fontWeight: 750 }}>{money(saved)}</div>
         <small className="soft">{g.done ? t("Yours to spend. Enjoy it") : full ? t("Full. You did it") : t("of {0}, {1} to go", [money(g.target), money(g.target - saved)])}</small>
-        {!g.done && <button className="go" style={{ marginTop: 8 }} onClick={() => (full ? crack() : edit({ kind: "save", goalId: g.id }))}>{full ? t("Break the pot") : t("Put money in")}</button>}
+        {!g.done && <button className={`go${full ? "" : " calm"}`} style={{ marginTop: 8 }} onClick={() => (full ? crack() : edit({ kind: "save", goalId: g.id }))}>{full ? t("Break the pot") : t("Put money in")}</button>}
         <button className="soft" style={{ width: "100%" }} onClick={() => setAsk(true)}>{t("Delete")}</button>
       </div>
       {ask && <Ask text={t("Delete “{0}” and its {1} saving entries?", [g.name, mine.length])} yes={t("Delete goal")} risk onYes={remove} onNo={() => setAsk(false)} />}
