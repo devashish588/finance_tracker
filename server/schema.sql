@@ -12,3 +12,7 @@ CREATE TABLE IF NOT EXISTS lines (gid TEXT NOT NULL, id TEXT NOT NULL, data TEXT
 CREATE INDEX IF NOT EXISTS lines_v ON lines (gid, v);
 CREATE TABLE IF NOT EXISTS history (n INTEGER PRIMARY KEY, gid TEXT NOT NULL, at INTEGER NOT NULL, who TEXT NOT NULL, what TEXT NOT NULL, line TEXT, before TEXT, after TEXT);
 CREATE INDEX IF NOT EXISTS history_gid ON history (gid, n);
+
+-- Phones that want reminders. nudge: the hour to ask, or NULL. billed and nudged: the last day each was done, on that phone's calendar.
+CREATE TABLE IF NOT EXISTS push (endpoint TEXT PRIMARY KEY, user TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, lang TEXT NOT NULL, tz TEXT NOT NULL, bills INTEGER NOT NULL, groups INTEGER NOT NULL, nudge INTEGER, billed TEXT, nudged TEXT, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS push_user ON push (user);

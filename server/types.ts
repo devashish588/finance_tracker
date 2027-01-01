@@ -14,6 +14,10 @@ export interface Env {
   DB?: Database
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
+  /** Reminders stay hidden until these three exist. TICK_KEY is known only to the timer. */
+  VAPID_PUBLIC?: string
+  VAPID_PRIVATE?: string
+  TICK_KEY?: string
 }
 export interface User { id: string; name: string }
 export type Role = "manager" | "member" | "waiting"

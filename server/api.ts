@@ -1,20 +1,28 @@
 import { callback, sameSite, signOut, start, whoIs } from "./auth"
 import { history, join, lookInvite, removeGroup, removeUser, setInvite, setMember, share } from "./groups"
+import { dropPhone, keepPhone, type News, tellGroup, tick, tryPhone, type Wish } from "./push"
 import { sync } from "./sync"
 import { type Env, json, Refused } from "./types"
 
-export async function api(req: Request, env: Env): Promise<Response> {
+/** `later` keeps working on something after the answer has gone out. */
+export async function api(req: Request, env: Env, later: (work: Promise<unknown>) => void = () => {}): Promise<Response> {
+  const site = new URL(req.url).origin
   const path = new URL(req.url).pathname.replace(/^\/api\//, "").split("/").map(decodeURIComponent)
   const db = env.DB
   if (!db || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return json({ ready: false, error: "Accounts are not switched on yet." }, 503)
+  const push = env.VAPID_PUBLIC && env.VAPID_PRIVATE ? env.VAPID_PUBLIC : null
   try {
     const go = `${req.method} ${path[0]}`
     if (go === "GET auth" && path[1] === "start") return await start(req, env)
     if (go === "GET auth" && path[1] === "callback") return await callback(req, env, db)
+    if (go === "POST tick" && push) {
+      if (!env.TICK_KEY || req.headers.get("authorization") !== `Bearer ${env.TICK_KEY}`) throw new Refused(403, "Not found.")
+      return json(await tick(db, env, site))
+    }
     if (req.method !== "GET") sameSite(req)
     if (go === "POST auth" && path[1] === "out") return await signOut(req, db)
     const user = await whoIs(req, db)
-    if (go === "GET me") return json({ ready: true, user })
+    if (go === "GET me") return json({ ready: true, user, ...(push && { push }) })
     if (!user) throw new Refused(401, "Please sign in.")
     if (Number(req.headers.get("content-length")) > 8e6) throw new Refused(413, "Too much at once.")
     const body = async () => {
@@ -26,9 +34,25 @@ export async function api(req: Request, env: Env): Promise<Response> {
       await removeUser(db, user)
       return await signOut(req, db)
     }
-    if (go === "POST sync") return json(await sync(db, user, await body()))
+    const news: News[] = []
+    const tell = () => push && news.length && later(tellGroup(db, env, site, user, news).catch((e) => console.error(e)))
+    if (go === "POST sync") {
+      const answer = await sync(db, user, await body(), news)
+      tell()
+      return json(answer)
+    }
+    if (push && path[0] === "push") {
+      const b = (await body()) as Wish & { endpoint?: string }
+      if (req.method === "POST" && path[1] === "try") return json(await tryPhone(db, env, site, user, b.endpoint))
+      if (req.method === "POST") return json(await keepPhone(db, user, b))
+      if (req.method === "DELETE") return json(await dropPhone(db, user, b.endpoint))
+    }
     if (go === "GET join") return json(await lookInvite(db, user, path[1]))
-    if (go === "POST join") return json(await join(db, user, path[1], await body()))
+    if (go === "POST join") {
+      const answer = await join(db, user, path[1], await body(), news)
+      tell()
+      return json(answer)
+    }
     if (go === "POST groups" && !path[1]) return json(await share(db, user, await body()))
     if (go === "DELETE groups" && path[1]) return json(await removeGroup(db, user, path[1]))
     if (go === "POST groups" && path[2] === "invite") return json(await setInvite(db, user, path[1], await body()))

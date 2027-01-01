@@ -17,3 +17,23 @@ self.addEventListener("fetch", (e) => {
   if (url.pathname.startsWith("/_next/static/")) e.respondWith(caches.match(request).then((hit) => hit || fetch(request)))
   else e.respondWith(fetch(request).catch(async () => (await caches.match(request.mode === "navigate" ? "/" : request)) || Response.error()))
 })
+
+// Reminders. The server sends { title, body, url, tag }, already in the right language.
+self.addEventListener("push", (e) => {
+  let w = {}
+  try {
+    w = e.data.json()
+  } catch {}
+  e.waitUntil(self.registration.showNotification(w.title || "Galla", { body: w.body || "", tag: w.tag || "galla", icon: "/icon-192.png", data: w.url || "/" }))
+})
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close()
+  const url = new URL(e.notification.data || "/", location.origin).href
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (all) => {
+      if (!all.length) return self.clients.openWindow(url)
+      const page = await all[0].focus()
+      return page.navigate(url).catch(() => self.clients.openWindow(url))
+    }),
+  )
+})

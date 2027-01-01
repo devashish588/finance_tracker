@@ -46,3 +46,14 @@ Accounts stay hidden until all three exist on the Cloudflare Pages project:
 1. A D1 database bound as `DB`, created from `server/schema.sql`
 2. `GOOGLE_CLIENT_ID` (secret)
 3. `GOOGLE_CLIENT_SECRET` (secret), with the redirect address `https://<your address>/api/auth/callback`
+
+## Switching reminders on
+
+Reminders stay hidden until the site has its keys. Accounts must be on first.
+
+1. Run `server/schema.sql` on the database again. It only adds the `push` table.
+2. Make a VAPID key pair (P-256). Save it on the Pages project as the secrets `VAPID_PUBLIC` (65 bytes, base64url) and `VAPID_PRIVATE` (32 bytes, base64url). Changing the pair later means every phone has to switch reminders on again.
+3. Save a long random `TICK_KEY` on the Pages project, and the same one on a Worker called `galla-clock`, made from `worker/clock.js`, with `SITE` set to the address of Galla and the cron `*/15 * * * *`.
+4. Deploy the Pages project again.
+
+Group news goes out when an entry arrives. Bills (from 9 in the morning, the day before) and the daily question go out when the clock knocks. The text is encrypted for the phone it goes to.

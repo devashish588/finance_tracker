@@ -2,12 +2,15 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { t } from "@/lib/i18n"
+import { refreshReminders, stopReminders } from "@/lib/remind"
 import { eraseAll, snapshot, type Account } from "@/lib/store"
 import { call, compare, enter, Problem, sync, type User } from "@/lib/sync"
 
 type Ctx = {
   /** Accounts are switched on for this site. */
   ready: boolean
+  /** The key for reminders, when they are switched on for this site. */
+  push: string | null
   account: Account | null
   /** The sign-in on this phone has run out. */
   again: boolean
@@ -28,6 +31,7 @@ export const problemText = (e: unknown) => t(e instanceof Problem ? e.message : 
 
 export function AccountProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
+  const [push, setPush] = useState<string | null>(null)
   const [account, setAccount] = useState<Account | null>(null)
   const [again, setAgain] = useState(false)
   const [offline, setOffline] = useState(false)
@@ -90,9 +94,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         if (q !== "cancelled") setTimeout(() => tell(t("Sign-in did not work. Please try again.")), 800)
       }
       try {
-        const { user } = await call<{ user: User | null }>("GET", "me")
+        const { user, push: key } = await call<{ user: User | null; push?: string }>("GET", "me")
         if (off) return
         setReady(true)
+        setPush(key ?? null)
         if (!user) return setAgain(!!mine)
         if (mine && mine.user.id !== user.id) {
           await call("POST", "auth/out").catch(() => {})
@@ -105,6 +110,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           await enter(user, c === "there" ? "none" : "all")
         }
         run()
+        if (key) refreshReminders(key).catch(() => {})
       } catch (e) {
         if (!(e instanceof Problem) || e.status === 0) setOffline(true)
         else if (e.status === 503) setReady(!!mine)
@@ -140,6 +146,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, [signedIn, sharing, run])
 
   const signOut = useCallback(async () => {
+    await stopReminders().catch(() => {})
     await call("POST", "auth/out").catch(() => {})
     await eraseAll()
     location.replace("/")
@@ -150,7 +157,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     await enter(user, push)
     await run()
   }
-  const value = useMemo(() => ({ ready, account, again, offline, waiting, run, signOut }), [ready, account, again, offline, waiting, run, signOut])
+  const value = useMemo(() => ({ ready, push, account, again, offline, waiting, run, signOut }), [ready, push, account, again, offline, waiting, run, signOut])
   return (
     <Context.Provider value={value}>
       {children}

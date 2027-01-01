@@ -1,6 +1,7 @@
 import { soundGroups } from "../lib/backup"
 import { FUND, type Group, type Line } from "../lib/types"
 import { secret } from "./auth"
+import type { News } from "./push"
 import { type Database, Refused, type Role, type Statement, type User } from "./types"
 
 export interface Member { gid: string; user: string; pid: string; role: Role; at: number }
@@ -43,13 +44,14 @@ export async function share(db: Database, user: User, body: { group: Group; line
 export type Change = { id: string; data: Line | null; base: number }
 
 /** Applies changes to one group. Each is accepted or refused by itself; refused ones carry the reason. */
-export async function change(db: Database, user: User, gid: string, changes: Change[], settings?: Group) {
+export async function change(db: Database, user: User, gid: string, changes: Change[], settings?: Group, news: News[] = []) {
   const me = await must(db, gid, user)
   const boss = me.role === "manager"
   const g = JSON.parse((await row(db, gid))!.data) as Group
   const put: Statement[] = []
   const refused: { id: string; why: string }[] = []
   const clashed: string[] = []
+  const added: Line[] = []
   let now = g
   if (settings && JSON.stringify(settings) !== JSON.stringify(g)) {
     const ids = new Set(settings.people?.map?.((p) => p.id))
@@ -86,12 +88,14 @@ export async function change(db: Database, user: User, gid: string, changes: Cha
     if (old?.data === text) continue
     // Someone else changed it since this phone last looked. The later one stands and the other stays in the history.
     if (old && c.base < old.v) clashed.push(c.id)
+    if (!old) added.push(l)
     put.push(
       db.prepare("INSERT INTO history (gid, at, who, what, line, before, after) VALUES (?, ?, ?, ?, ?, (SELECT data FROM lines WHERE gid = ? AND id = ?), ?)").bind(gid, Date.now(), user.name, was ? "changed" : "added", c.id, gid, c.id, text),
       db.prepare(`INSERT INTO lines (gid, id, data, author, v) VALUES (?, ?, ?, ?, ${NOW}) ON CONFLICT (gid, id) DO UPDATE SET data = excluded.data, v = excluded.v`).bind(gid, c.id, text, user.id, gid),
     )
   }
   if (put.length) await db.batch([tick(db, gid), ...put])
+  if (added.length) news.push({ gid, lines: added })
   return { refused, clashed }
 }
 
@@ -133,7 +137,7 @@ export async function lookInvite(db: Database, user: User, token: string) {
   const mine = await memberOf(db, g.id, user.id)
   return { id: g.id, name: group.name, type: group.type, approve: !!g.approve, joined: mine?.role ?? null, free: group.people.filter((p) => !p.left && !taken.has(p.id)) }
 }
-export async function join(db: Database, user: User, token: string, body: { pid?: string; name?: string }) {
+export async function join(db: Database, user: User, token: string, body: { pid?: string; name?: string }, news: News[] = []) {
   const { g, group } = await byInvite(db, token)
   const mine = await memberOf(db, g.id, user.id)
   if (mine) return { id: g.id, role: mine.role }
@@ -157,6 +161,7 @@ export async function join(db: Database, user: User, token: string, body: { pid?
     if (/UNIQUE/i.test(String(e))) throw new Refused(409, "Someone else just took that name. Pick another.")
     throw e
   }
+  if (role === "waiting") news.push({ gid: g.id, lines: [], asks: group.people.find((p) => p.id === pid)?.name ?? user.name })
   return { id: g.id, role }
 }
 
@@ -211,7 +216,7 @@ export async function removeUser(db: Database, user: User) {
     if (m.role === "manager" && !rest.some((x) => x.role === "manager")) put.push(db.prepare("UPDATE members SET role = 'manager' WHERE gid = ? AND user = ?").bind(m.gid, rest[0].user))
     put.push(tick(db, m.gid), db.prepare(`UPDATE groups SET v = ${NOW} WHERE id = ?`).bind(m.gid, m.gid), db.prepare("UPDATE lines SET author = NULL WHERE gid = ? AND author = ?").bind(m.gid, user.id), note(db, m.gid, user.name, "left", m.pid))
   }
-  for (const t of ["members", "mine", "sessions"]) put.push(db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(user.id))
+  for (const t of ["members", "mine", "sessions", "push"]) put.push(db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(user.id))
   put.push(db.prepare("DELETE FROM clock WHERE scope = ?").bind(user.id), db.prepare("DELETE FROM users WHERE id = ?").bind(user.id))
   await db.batch(put)
 }
