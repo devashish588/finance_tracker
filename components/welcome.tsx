@@ -7,10 +7,27 @@ import { DEFAULT_CATS } from "@/lib/backup"
 import { importOld } from "@/lib/store"
 import type { Data } from "@/lib/types"
 import { HALDI, paintWall } from "@/lib/wall"
+import { signIn, useAccount } from "./account"
 import { InstallButton } from "./install"
+import { useGalla } from "./state"
 import { PotArt, Rupees, Swatches, wallLabel, LanguageSwitch } from "./ui"
 
+/** For someone who joined a group first and now sets up their own money. */
+export function Setup() {
+  const { data, save, go } = useGalla()
+  return (
+    <Welcome
+      done={async (d) => {
+        const ok = await save({ put: [...d.entries.map((e) => ["entries", e] as ["entries", typeof e]), ...d.goals.map((g) => ["goals", g] as ["goals", typeof g])] }, { ...d.settings, cats: data.settings.cats, unset: undefined })
+        if (ok) go("home")
+        return ok
+      }}
+    />
+  )
+}
+
 export function Welcome({ done }: { done: (d: Data) => Promise<boolean> }) {
+  const { ready, account } = useAccount()
   const [step, setStep] = useState(0)
   const [wall, setWall] = useState(HALDI)
   const [payday, setPayday] = useState(1)
@@ -75,6 +92,7 @@ export function Welcome({ done }: { done: (d: Data) => Promise<boolean> }) {
       )}
       <div style={{ height: 24, flex: "none" }} />
       <button className="go" disabled={busy || (step === 2 && have === "")}>{step === 2 ? t("Show my daily number") : t("Next")}</button>
+      {step === 0 && ready && !account && <button type="button" className="plainbtn" onClick={() => signIn("/")}>{t("I already have an account")}</button>}
       {step === 0 && <InstallButton className="plainbtn" />}
       {step > 0 && <button type="button" style={{ marginTop: 6, fontWeight: 600 }} onClick={() => setStep(step - 1)}>{t("Back")}</button>}
     </form>

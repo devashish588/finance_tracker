@@ -19,12 +19,12 @@ const list = (x: unknown, ok: (r: Row) => boolean) =>
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const month = (x: unknown) => typeof x === "string" && MONTH.test(x)
 /** Every line must point at a real group and real people, or the sums would be wrong. */
-function soundGroups(groups: unknown, lines: unknown) {
+export function soundGroups(groups: unknown, lines: unknown, ownerFirst = true) {
   const people = new Map<string, Set<unknown>>()
   const split = (x: unknown, ids: Set<unknown>) => !!x && typeof x === "object" && Object.entries(x).every(([k, v]) => ids.has(k) && positive(v))
   return (
     list(groups, (g) => {
-      if (!list(g.people, (p) => text(p.name) && p.id !== FUND && maybe(p.left, (x) => typeof x === "boolean")) || (g.people as Row[])[0]?.id !== ME) return false
+      if (!list(g.people, (p) => text(p.name) && p.id !== FUND && maybe(p.left, (x) => typeof x === "boolean")) || (ownerFirst && (g.people as Row[])[0]?.id !== ME)) return false
       const ids = new Set((g.people as Row[]).map((p) => p.id))
       people.set(g.id as string, ids)
       return (
@@ -59,7 +59,7 @@ export function parseBackup(file: string): Data {
     list(d.goals, (g) => text(g.name) && positive(g.target) && positive(g.start) && maybe(g.done, (x) => typeof x === "boolean")) &&
     between(s.payday, 1, 31) && positive(s.income) && positive(s.save) && /^#[0-9a-f]{6}$/i.test(s.wall) &&
     Array.isArray(s.cats) && s.cats.every((c: unknown) => text(c, 40)) && typeof s.hide === "boolean" && date(s.cycle) &&
-    maybe(s.ask, (x) => typeof x === "boolean") && maybe(s.backupAt, positive) && maybe(s.counted, date) &&
+    maybe(s.ask, (x) => typeof x === "boolean") && maybe(s.backupAt, positive) && maybe(s.counted, date) && maybe(s.unset, (x) => typeof x === "boolean") &&
     maybe(s.next, (n) => !!n && date((n as Row).from) && positive((n as Row).income) && positive((n as Row).save))
   if (!sound) throw bad()
   const groups = d.version === 1 ? [] : d.groups, lines = d.version === 1 ? [] : d.lines

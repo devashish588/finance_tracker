@@ -29,7 +29,7 @@ export function wallVars(x: string): Record<string, string> {
     "--act": `light-dark(hsl(${h} ${t}% 15%), hsl(${h} ${Math.min(s, 85)}% 72%))`,
     "--onact": `light-dark(#fff, hsl(${h} ${t}% 10%))`,
     "--paint": s > 25 && h > 12 && h < 75 ? "#12624f" : "#ffb000",
-    "--clay": s > 40 && l < 66 && (h < 33 || h > 348) ? "#f2e2d2" : "#a23a22",
+    "--clay": s > 40 && l < 66 && (h < 33 || h > 348) ? "#f2e2d2" : "#a5492b",
   }
 }
 

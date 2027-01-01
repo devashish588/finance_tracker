@@ -7,6 +7,8 @@ import { parseBackup, toBackup, toCsv } from "@/lib/backup"
 import { owedToMe } from "@/lib/groups"
 import { eraseAll } from "@/lib/store"
 import type { Data } from "@/lib/types"
+import { useAccount } from "./account"
+import { AccountCard } from "./online"
 import { InstallButton } from "./install"
 import { useGalla } from "./state"
 import { Ask, Back, Rupees, Swatches, wallLabel, LanguageSwitch } from "./ui"
@@ -32,6 +34,7 @@ export async function saveFile(name: string, text: string | Blob, type: string) 
 
 export function You() {
   const { data, raw, today, save, replace, say, go } = useGalla()
+  const { account } = useAccount()
   const s = data.settings
   const picker = useRef<HTMLInputElement>(null)
   const [cat, setCat] = useState("")
@@ -61,6 +64,7 @@ export function You() {
     <main className="view plain">
       <h1>{t("You")}</h1>
       <InstallButton className="go" />
+      <AccountCard />
       <h2>Language, भाषा</h2>
       <LanguageSwitch />
       <h2>{t("Colour,")}{" "}<span className="soft">{wallLabel(s.wall)}</span></h2>
@@ -86,12 +90,12 @@ export function You() {
         <button className="go" style={{ width: "auto", padding: "0 20px" }} disabled={!cat.trim()}>{t("Add")}</button>
       </form>
       <h2>{t("Your data")}</h2>
-      <p className="soft"><small>{t("Everything stays on this phone. If you lose the phone without a backup, it is gone.{0}", [s.backupAt ? t(" Last backup {0}.", [new Date(s.backupAt).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" })]) : ""])}</small></p>
+      <p className="soft"><small>{account ? t("Your entries are also in your account. A backup file is an extra copy.") : t("Everything stays on this phone. If you lose the phone without a backup, it is gone.{0}", [s.backupAt ? t(" Last backup {0}.", [new Date(s.backupAt).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" })]) : ""])}</small></p>
       <button className="go" onClick={backup}>{t("Save a backup")}</button>
       <button className="go calm" onClick={() => picker.current!.click()}>{t("Restore a backup")}</button>
       <input ref={picker} type="file" accept=".json,application/json" hidden onChange={(e) => { restore(e.target.files?.[0]); e.target.value = "" }} />
       <button className="go calm" onClick={() => saveFile(`galla-${today}.csv`, `\ufeff${toCsv(data.entries)}`, "text/csv")}>{t("Export for Excel")}</button>
-      <button className="go risk" onClick={() => setAsk({ text: t("Delete every entry, bill, goal and group from this phone? This cannot be undone."), yes: t("Delete everything"), risk: true, run: async () => { await eraseAll(); location.replace("/") } })}>{t("Delete everything")}</button>
+      {!account && <button className="go risk" onClick={() => setAsk({ text: t("Delete every entry, bill, goal and group from this phone? This cannot be undone."), yes: t("Delete everything"), risk: true, run: async () => { await eraseAll(); location.replace("/") } })}>{t("Delete everything")}</button>}
       {ask && <Ask text={ask.text} yes={ask.yes} risk={ask.risk} onYes={() => { setAsk(null); ask.run() }} onNo={() => setAsk(null)} />}
     </main>
   )

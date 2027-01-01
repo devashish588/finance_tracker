@@ -13,7 +13,7 @@ self.addEventListener("activate", (e) =>
 self.addEventListener("fetch", (e) => {
   const { request } = e
   const url = new URL(request.url)
-  if (request.method !== "GET" || url.origin !== location.origin) return
+  if (request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/")) return
   if (url.pathname.startsWith("/_next/static/")) e.respondWith(caches.match(request).then((hit) => hit || fetch(request)))
   else e.respondWith(fetch(request).catch(async () => (await caches.match(request.mode === "navigate" ? "/" : request)) || Response.error()))
 })

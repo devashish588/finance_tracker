@@ -3,21 +3,23 @@
 import { savedLang, setLang, t } from "@/lib/i18n"
 import { useCallback, useEffect, useState } from "react"
 import type { Entry } from "@/lib/types"
+import { AccountProvider } from "./account"
 import { Activity } from "./activity"
 import { AddSheet } from "./add"
 import { Bills } from "./bills"
 import { Forecast } from "./forecast"
 import { Goals } from "./goals"
 import { Home } from "./home"
+import { History, Join, Privacy } from "./online"
 import { Plan } from "./plan"
 import { GroupPage, NewGroup } from "./groups"
 import { GallaProvider, go, useBackCloses, useView, WithEdit } from "./state"
 import { PotArt } from "./ui"
 import { Fix, You } from "./you"
-import { Welcome } from "./welcome"
+import { Setup, Welcome } from "./welcome"
 
 const TABS = [["home", "Home"], ["activity", "Activity"], ["+", ""], ["goals", "Goals"], ["you", "You"]]
-const PARENT: Record<string, string> = { forecast: "home", plan: "home", bills: "you", fix: "you", newgroup: "home" }
+const PARENT: Record<string, string> = { forecast: "home", plan: "home", bills: "you", fix: "you", newgroup: "home", setup: "home", privacy: "you" }
 
 function keepForOffline() {
   if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return
@@ -29,7 +31,8 @@ function Shell({ toast }: { toast: React.ReactNode }) {
   const [sheet, setSheet] = useState<Partial<Entry> | null>(null)
   const edit = useCallback((e: Partial<Entry>) => setSheet(e), [])
   const group = view.startsWith("group-") ? view.slice(6) : ""
-  const tab = group ? "home" : PARENT[view] ?? view
+  const past = view.startsWith("history-") ? view.slice(8) : ""
+  const tab = group || past ? "home" : PARENT[view] ?? view
   useEffect(() => {
     navigator.storage?.persist?.().catch(() => {})
   }, [])
@@ -44,7 +47,7 @@ function Shell({ toast }: { toast: React.ReactNode }) {
     <WithEdit edit={edit}>
       <div className="app">
         <div inert={open} style={{ display: "contents" }}>
-          <Home hidden={!!group || view in PARENT || ["activity", "goals", "you"].includes(view)} />
+          <Home hidden={!!group || !!past || view in PARENT || ["activity", "goals", "you"].includes(view)} />
           {view === "activity" && <Activity />}
           {view === "goals" && <Goals />}
           {view === "you" && <You />}
@@ -52,6 +55,9 @@ function Shell({ toast }: { toast: React.ReactNode }) {
           {view === "plan" && <Plan />}
           {view === "bills" && <Bills />}
           {view === "fix" && <Fix />}
+          {view === "privacy" && <Privacy />}
+          {view === "setup" && <Setup />}
+          {past && <History gid={past} />}
           {view === "newgroup" && <NewGroup />}
           {group && <GroupPage key={group} id={group} />}
           <nav className="tabs" aria-label={"Galla"}>
@@ -86,7 +92,10 @@ export default function App() {
     if (document.readyState === "complete") keepForOffline()
     else addEventListener("load", keepForOffline, { once: true })
   }, [])
+  const view = useView()
+  if (view.startsWith("join-")) return <AccountProvider><Join token={view.slice(5)} /></AccountProvider>
   return (
+    <AccountProvider>
     <GallaProvider
       splash={(error) => (
         <div className="splash">
@@ -98,5 +107,6 @@ export default function App() {
     >
       {(toast) => <Shell toast={toast} />}
     </GallaProvider>
+    </AccountProvider>
   )
 }

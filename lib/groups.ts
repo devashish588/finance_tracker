@@ -80,14 +80,15 @@ export const owedToMe = (groups: Group[], lines: Line[]) =>
 export const addMonths = (m: string, n: number) => onDay(Number(m.slice(0, 4)), Number(m.slice(5)) + n, 1).slice(0, 7)
 
 export function dueRepeats(g: Group, today: string): { group: Group; lines: Line[] } | null {
-  if (g.closed) return null
+  // In a shared flat only managers add them, so that phones do not add the same bill twice.
+  if (g.closed || g.shared?.role === "member") return null
   const lines: Line[] = []
   const repeats = g.repeats.map((r) => {
     let next = r.next
     for (;;) {
       const date = onDay(Number(next.slice(0, 4)), Number(next.slice(5)), r.day)
       if (date > today) break
-      lines.push({ id: `${r.id}-${next}`, gid: g.id, date, at: Date.now(), kind: "spend", amount: r.amount, what: r.what, by: r.by, split: r.split })
+      lines.push({ id: `${r.id}-${next}`, gid: g.id, date, at: Date.parse(date), kind: "spend", amount: r.amount, what: r.what, by: r.by, split: r.split })
       next = addMonths(next, 1)
     }
     return { ...r, next }

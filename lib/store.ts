@@ -1,10 +1,14 @@
 import { convertOld } from "./backup"
 import type { Bill, Data, Entry, Goal, Group, Line, Settings } from "./types"
 
-const STORES = ["entries", "bills", "goals", "groups", "lines", "kv"] as const
+const STORES = ["entries", "bills", "goals", "groups", "lines", "kv", "outbox"] as const
 export const ROWS = ["entries", "bills", "goals", "groups", "lines"] as const
 type Store = (typeof STORES)[number]
-type Row = Entry | Bill | Goal | Group | Line | (Settings & { id: "settings" })
+/** Who is signed in on this phone, and how much of each part has been fetched. */
+export type Account = { id: "account"; user: { id: string; name: string }; since: number; groups: Record<string, number>; synced?: number }
+/** A record changed here that the server has not seen. `n` changes with every edit. */
+export type Mark = { id: string; store: Exclude<Store, "outbox">; rid: string; gid?: string; n: string }
+type Row = Entry | Bill | Goal | Group | Line | (Settings & { id: "settings" }) | Account | Mark
 
 const done = <T>(r: IDBRequest<T>) =>
   new Promise<T>((ok, no) => {
@@ -20,7 +24,7 @@ const finished = (tx: IDBTransaction) =>
 let opening: Promise<IDBDatabase> | null = null
 function open() {
   opening ??= new Promise<IDBDatabase>((ok, no) => {
-    const r = indexedDB.open("galla", 2)
+    const r = indexedDB.open("galla", 3)
     r.onupgradeneeded = () => STORES.forEach((s) => r.result.objectStoreNames.contains(s) || r.result.createObjectStore(s, { keyPath: "id" }))
     r.onsuccess = () => {
       r.result.onversionchange = () => {
@@ -41,35 +45,108 @@ function open() {
 /** Tells other open tabs to reload their copy. */
 export const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("galla")
 
-export async function load(): Promise<Data | null> {
+async function readAll() {
   const tx = (await open()).transaction(STORES)
-  const [entries, bills, goals, groups, lines, kv] = await Promise.all(STORES.map((s) => done(tx.objectStore(s).getAll())))
+  const [entries, bills, goals, groups, lines, kv, outbox] = await Promise.all(STORES.map((s) => done(tx.objectStore(s).getAll())))
   const row = kv.find((r) => r.id === "settings")
-  if (!row) return null
-  const { id: _, ...settings } = row
-  return { entries, bills, goals, groups, lines, settings }
+  let settings: Settings | null = null
+  if (row) {
+    const { id: _, ...rest } = row
+    settings = rest
+  }
+  return { entries, bills, goals, groups, lines, settings, account: (kv.find((r) => r.id === "account") as Account) ?? null, outbox: outbox as Mark[] }
 }
+export async function load(): Promise<Data | null> {
+  const { settings, account: _, outbox: __, ...rows } = await readAll()
+  return settings ? { ...rows, settings } : null
+}
+export const snapshot = readAll
 
 export type Change = { put?: [Store, Row][]; del?: [Store, string][] }
 
-/** Writes every change or none of them. */
+let token = 0
+const mark = (store: Mark["store"], rid: string, gid?: string): Mark => ({ id: `${store}/${rid}`, store, rid, n: `${Date.now()}-${token++}-${Math.random()}`, ...(gid && { gid }) })
+
+/** Writes every change or none of them. When someone is signed in, notes what still has to go online. */
 export async function write({ put = [], del = [] }: Change) {
   const tx = (await open()).transaction(STORES, "readwrite")
-  put.forEach(([s, r]) => tx.objectStore(s).put(r))
-  del.forEach(([s, id]) => tx.objectStore(s).delete(id))
+  const signedIn = await done(tx.objectStore("kv").getKey("account"))
+  const marks: Mark[] = []
+  for (const [s, r] of put) {
+    tx.objectStore(s).put(r)
+    if (s !== "outbox" && r.id !== "account") marks.push(mark(s, r.id, s === "lines" ? (r as Line).gid : undefined))
+  }
+  for (const [s, id] of del) {
+    const store = tx.objectStore(s)
+    const old = s === "lines" && signedIn ? ((await done(store.get(id))) as Line | undefined) : undefined
+    store.delete(id)
+    if (s !== "outbox" && id !== "account") marks.push(mark(s, id, old?.gid))
+  }
+  if (signedIn) marks.forEach((m) => tx.objectStore("outbox").put(m))
   await finished(tx)
   channel?.postMessage("changed")
 }
 
+/** What came from the server. Anything changed here since `seen` was read is left alone. */
+export async function receive(change: Change, seen: Mark[], account: Account | null) {
+  const tx = (await open()).transaction(STORES, "readwrite")
+  const box = tx.objectStore("outbox")
+  const now = new Map(((await done(box.getAll())) as Mark[]).map((m) => [m.id, m.n]))
+  for (const m of seen) {
+    if (now.get(m.id) !== m.n) continue
+    box.delete(m.id)
+    now.delete(m.id)
+  }
+  for (const [s, r] of change.put ?? []) if (!now.has(`${s}/${r.id}`)) tx.objectStore(s).put(r)
+  for (const [s, id] of change.del ?? []) if (!now.has(`${s}/${id}`)) tx.objectStore(s).delete(id)
+  if (account) tx.objectStore("kv").put(account)
+  await finished(tx)
+  channel?.postMessage("changed")
+}
+
+/** Signs this phone in. `push` lists what it already had that should go to the account; `clear` empties it first. */
+export async function adopt(account: Account, push: "all" | "records" | "none") {
+  const tx = (await open()).transaction(STORES, "readwrite")
+  if (push === "none") STORES.forEach((s) => tx.objectStore(s).clear())
+  else {
+    for (const s of ROWS) {
+      for (const r of (await done(tx.objectStore(s).getAll())) as { id: string; kind?: string; gid?: string }[]) {
+        // The account has its own starting amount; adding this phone's would count money twice.
+        if (push === "records" && s === "entries" && r.kind === "adjust") tx.objectStore(s).delete(r.id)
+        else tx.objectStore("outbox").put(mark(s, r.id, s === "lines" ? r.gid : undefined))
+      }
+    }
+    if (push === "all") tx.objectStore("outbox").put(mark("kv", "settings"))
+  }
+  tx.objectStore("kv").put(account)
+  await finished(tx)
+  channel?.postMessage("changed")
+}
+
+/** Replaces everything except groups that are online. */
 export async function replaceAll(d: Data) {
   const tx = (await open()).transaction(STORES, "readwrite")
-  STORES.forEach((s) => tx.objectStore(s).clear())
-  for (const s of ROWS) d[s].forEach((r) => tx.objectStore(s).put(r))
+  const signedIn = await done(tx.objectStore("kv").getKey("account"))
+  const online = new Set(((await done(tx.objectStore("groups").getAll())) as Group[]).filter((g) => g.shared).map((g) => g.id))
+  const box = tx.objectStore("outbox")
+  for (const s of ROWS) {
+    for (const r of (await done(tx.objectStore(s).getAll())) as (Group & Line)[]) {
+      if (online.has(s === "groups" ? r.id : s === "lines" ? r.gid : "")) continue
+      tx.objectStore(s).delete(r.id)
+      if (signedIn) box.put(mark(s, r.id, r.gid))
+    }
+    for (const r of d[s]) {
+      tx.objectStore(s).put(r)
+      if (signedIn) box.put(mark(s, r.id, (r as Line).gid))
+    }
+  }
   tx.objectStore("kv").put({ id: "settings", ...d.settings })
+  if (signedIn) box.put(mark("kv", "settings"))
   await finished(tx)
   channel?.postMessage("changed")
 }
 
+/** Empties this phone. Nothing is deleted online. */
 export async function eraseAll() {
   const tx = (await open()).transaction(STORES, "readwrite")
   STORES.forEach((s) => tx.objectStore(s).clear())
