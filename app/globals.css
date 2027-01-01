@@ -3,7 +3,7 @@
   --wall: light-dark(#f7b500, #5b181d); --wi: light-dark(#3a0c12, #ffdc94);
   --bg: light-dark(#fff, #190a0c); --ink: light-dark(#3a0c12, #fbe9e4);
   --act: light-dark(#3a0c12, #f7b500); --onact: light-dark(#fff, #3a0c12);
-  --paint: #12624f; --clay: #a23a22;
+  --paint: #12624f; --clay: #a5492b;
   --in: light-dark(#0f5a48, #6fd0b4); --bad: light-dark(#b3122b, #ff9a9a);
   --soft: color-mix(in srgb, var(--ink) 74%, var(--bg)); --line: color-mix(in srgb, var(--ink) 15%, var(--bg)); --tint: color-mix(in srgb, var(--ink) 5%, var(--bg));
   --spring: cubic-bezier(.3, 1.35, .5, 1); --out: cubic-bezier(.2, .8, .2, 1);
