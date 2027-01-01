@@ -60,7 +60,7 @@ export function summary(d: Data, today: string) {
   const savings = Math.max(s.save, saved)
   const spent = total((e) => e.kind === "out")
   const spentToday = total((e) => e.kind === "out" && e.date === today)
-  const pool = (salary || s.income) + total((e) => (e.kind === "in" && e.cat !== "Salary") || e.kind === "adjust") - bills - yearly - savings
+  const pool = (salary || (s.counted === c.start ? 0 : s.income)) + total((e) => (e.kind === "in" && e.cat !== "Salary") || e.kind === "adjust") - bills - yearly - savings
   const left = pool - spent
   const perDay = Math.floor((left + spentToday) / c.left)
   const upcoming = monthly.filter((x) => x.date > today).sort((a, b) => a.date.localeCompare(b.date))
@@ -96,13 +96,13 @@ export function forecast(left: number, perDay: number, days: number[], today: st
   const rnd = () => (z = (z * 16807) % 2147483647) / 2147483647
   const runs = Array.from({ length: 400 }, () => {
     let b = left, n = 0
-    while (b > 0 && n <= HORIZON) {
+    while (b >= 0 && n <= HORIZON) {
       b -= scale ? scale * days[Math.floor(rnd() * days.length)] : perDay
       n++
     }
     return n
   }).sort((a, b) => a - b)
-  return { zero: at(Math.ceil(left / perDay)), early: at(runs[40]), late: at(runs[360]) }
+  return { zero: at(Math.floor(left / perDay) + 1), early: at(runs[40]), late: at(runs[360]) }
 }
 
 /** The cycle a new plan applies to: this one if it has just begun or was just paid, else the next. */
@@ -138,21 +138,29 @@ export function rollover(d: Data, today: string): { settings: Settings; entry?: 
   return { settings, entry: left ? adjust(c.start, left, left > 0 ? "Left from last month" : "Overspent last month") : undefined }
 }
 
-/** Entries that make Galla agree with the money the user really has, excluding savings. */
-export function catchUp(d: Data, today: string, actual: number): Entry[] {
-  const s = summary(d, today)
-  const diff = actual - s.left - s.upcomingTotal
-  if (!diff) return []
-  if (diff > 0 || d.settings.ask) return [adjust(today, diff, "Correction")]
+/** Changes that make Galla agree with the money the user really has, excluding savings. */
+export function catchUp(d: Data, today: string, actual: number): { entries: Entry[]; settings: Partial<Settings> } {
+  let s = summary(d, today)
+  let diff = actual - s.left - s.upcomingTotal
+  // Far less than expected with no salary entered means it has not come yet, not that it was spent.
+  const unpaid = !s.salaryIn && d.settings.counted !== s.cycle.start && (d.settings.ask || (diff < 0 && -diff >= d.settings.income / 2))
+  const settings: Partial<Settings> = { ask: false, ...(unpaid && { counted: s.cycle.start }) }
+  if (unpaid) {
+    s = summary({ ...d, settings: { ...d.settings, ...settings } }, today)
+    diff = actual - s.left - s.upcomingTotal
+  }
+  if (!diff) return { entries: [], settings }
+  if (diff > 0 || d.settings.ask || unpaid) return { entries: [adjust(today, diff, "Correction")], settings }
   const last = d.entries.reduce((a, e) => (e.kind === "out" && e.date > a && e.date <= today ? e.date : a), "")
   let from = addDays(last || today, last ? 1 : 0)
   if (from < s.cycle.start) from = s.cycle.start
   const n = Math.max(1, daysBetween(from, today))
   if (from > today) from = today
   const each = Math.floor(-diff / n)
-  return Array.from({ length: n }, (_, i) => ({
+  const entries = Array.from({ length: n }, (_, i) => ({
     id: newId(), date: addDays(from, i), kind: "out" as const, amount: i ? each : -diff - each * (n - 1), cat: "Not recorded", at: Date.now(),
   }))
+  return { entries, settings }
 }
 
 /** A correction that keeps "left" the same after a settings change such as a new payday. */

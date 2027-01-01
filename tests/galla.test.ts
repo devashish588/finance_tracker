@@ -82,7 +82,10 @@ describe("pace and forecast", () => {
   it("finds the zero date and a range around it", () => {
     const f = forecast(9670 * R, 684 * R, [200, 684, 1168].map((x) => x * R), "2027-01-16")
     expect(f.zero).toBe("2027-01-31")
-    expect(f.early <= f.zero && f.zero <= f.late).toBe(true)
+    expect(f.early! <= f.zero! && f.zero! <= f.late!).toBe(true)
+  })
+  it("does not call it zero when the money lasts exactly to payday", () => {
+    expect(forecast(15000, 1000, [1000], "2027-01-16")).toEqual({ zero: "2027-02-01", early: "2027-02-01", late: "2027-02-01" })
   })
   it("copes with no money and no spending", () => {
     expect(forecast(0, 500, [500], "2027-01-16").zero).toBe("2027-01-16")
@@ -124,20 +127,26 @@ describe("rollover", () => {
 
 describe("catchUp", () => {
   const check = (d: Data, actual: number) => {
-    const add = catchUp(d, "2027-01-16", actual)
-    const s = summary({ ...d, entries: [...d.entries, ...add] }, "2027-01-16")
+    const fix = catchUp(d, "2027-01-16", actual)
+    const after = { ...d, entries: [...d.entries, ...fix.entries], settings: { ...d.settings, ...fix.settings } }
+    const s = summary(after, "2027-01-16")
     expect(s.left + s.upcomingTotal).toBe(actual)
-    return add
+    const paid = summary({ ...after, entries: [...after.entries, e("2027-01-16", "in", 20000, "Salary")] }, "2027-01-16")
+    return { add: fix.entries, gain: paid.left - s.left }
   }
   it("spreads missing money over the days since the last entry", () => {
-    const add = check(data({ entries: [e("2027-01-12", "out", 1000)], bills: [bill({ day: 20 })] }), 29000 * R + 1)
+    const { add } = check(data({ entries: [e("2027-01-12", "out", 1000)], bills: [bill({ day: 20 })] }), 29000 * R + 1)
     expect(add.map((x) => x.date)).toEqual(["2027-01-13", "2027-01-14", "2027-01-15"])
     expect(add.every((x) => x.kind === "out")).toBe(true)
   })
-  it("adds extra money as a correction", () => expect(check(data(), 40000 * R)[0].kind).toBe("adjust"))
-  it("returns nothing when it already matches", () => expect(catchUp(data(), "2027-01-16", 31000 * R)).toEqual([]))
+  it("adds extra money as a correction", () => expect(check(data(), 40000 * R).add[0].kind).toBe("adjust"))
+  it("returns nothing when it already matches", () => expect(catchUp(data(), "2027-01-16", 31000 * R).entries).toEqual([]))
   it("treats a long gap as a correction, not spending", () => {
-    expect(check(data({ settings: { ask: true } }), 500 * R)[0].kind).toBe("adjust")
+    expect(check(data({ settings: { ask: true } }), 500 * R).add[0].kind).toBe("adjust")
+  })
+  it("adds a salary that arrives after the count, on first use or when it is late", () => {
+    expect(check(data({ settings: { ask: true } }), 12000 * R).gain).toBe(20000 * R)
+    expect(check(data(), 500 * R)).toMatchObject({ gain: 20000 * R, add: [{ kind: "adjust" }] })
   })
 })
 

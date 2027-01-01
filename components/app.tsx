@@ -1,0 +1,96 @@
+"use client"
+
+import { useCallback, useEffect, useState } from "react"
+import type { Entry } from "@/lib/types"
+import { Activity } from "./activity"
+import { AddSheet } from "./add"
+import { Bills } from "./bills"
+import { Forecast } from "./forecast"
+import { Goals } from "./goals"
+import { Home } from "./home"
+import { Plan } from "./plan"
+import { GallaProvider, go, useView, WithEdit } from "./state"
+import { PotArt } from "./ui"
+import { Fix, You } from "./you"
+import { Welcome } from "./welcome"
+
+const TABS = [["home", "Home"], ["activity", "Activity"], ["+", ""], ["goals", "Goals"], ["you", "You"]]
+const PARENT: Record<string, string> = { forecast: "home", plan: "home", bills: "you", fix: "you" }
+
+function keepForOffline() {
+  if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return
+  navigator.serviceWorker.register("/sw.js").catch(() => {})
+}
+
+function Shell({ toast }: { toast: React.ReactNode }) {
+  const view = useView()
+  const [sheet, setSheet] = useState<Partial<Entry> | null>(null)
+  const edit = useCallback((e: Partial<Entry>) => setSheet(e), [])
+  const tab = PARENT[view] ?? view
+  useEffect(() => {
+    navigator.storage?.persist?.().catch(() => {})
+  }, [])
+  // The phone's back button closes the sheet instead of leaving the page.
+  const open = sheet !== null
+  useEffect(() => {
+    if (!open) return
+    history.pushState(null, "")
+    const close = () => setSheet(null)
+    addEventListener("popstate", close)
+    return () => removeEventListener("popstate", close)
+  }, [open])
+  const close = (then?: string) => {
+    setSheet(null)
+    history.back()
+    if (then) setTimeout(() => go(then), 60)
+  }
+  return (
+    <WithEdit edit={edit}>
+      <div className="app">
+        <div inert={open} style={{ display: "contents" }}>
+          <Home hidden={!(view in PARENT) && !["activity", "goals", "you"].includes(view) ? false : true} />
+          {view === "activity" && <Activity />}
+          {view === "goals" && <Goals />}
+          {view === "you" && <You />}
+          {view === "forecast" && <Forecast />}
+          {view === "plan" && <Plan />}
+          {view === "bills" && <Bills />}
+          {view === "fix" && <Fix />}
+          <nav className="tabs" aria-label="Galla">
+            {TABS.map(([v, name]) =>
+              v === "+" ? (
+                <button key={v} className="plus" aria-label="Add money in or out" onClick={() => edit({})}>
+                  <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 4v16M4 12h16" /></svg>
+                </button>
+              ) : (
+                <button key={v} aria-current={tab === v ? "page" : undefined} onClick={() => view !== v && go(v)}>{name}</button>
+              ),
+            )}
+          </nav>
+        </div>
+        {sheet && <AddSheet start={sheet} close={close} />}
+        {toast}
+      </div>
+    </WithEdit>
+  )
+}
+
+export default function App() {
+  useEffect(() => {
+    if (document.readyState === "complete") keepForOffline()
+    else addEventListener("load", keepForOffline, { once: true })
+  }, [])
+  return (
+    <GallaProvider
+      splash={(error) => (
+        <div className="splash">
+          <div style={{ width: 120, margin: "0 auto" }}><PotArt level={0.5} id="splash" /></div>
+          {error ? <p>Galla cannot save on this browser. Private browsing often blocks it. Open Galla in a normal window.</p> : <h1>Galla</h1>}
+        </div>
+      )}
+      welcome={(done) => <Welcome done={done} />}
+    >
+      {(toast) => <Shell toast={toast} />}
+    </GallaProvider>
+  )
+}

@@ -1,0 +1,101 @@
+"use client"
+
+import { useEffect, useRef, type ReactNode } from "react"
+import { WALLS } from "@/lib/wall"
+import { useGalla } from "./state"
+
+export const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches
+
+const POT = "M60 8c5 0 7 4 6 9 29 6 46 29 42 58-3 24-20 38-48 38S15 99 12 75C8 46 25 23 54 17c-1-5 1-9 6-9z"
+/** Flat drawing of the pot, painted up to `level` (0-1). */
+export function PotArt({ level, id }: { level: number; id: string }) {
+  return (
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <defs>
+        <clipPath id={id}><path d={POT} /></clipPath>
+      </defs>
+      <path d={POT} fill="var(--clay)" />
+      <g clipPath={`url(#${id})`}>
+        <rect className="lv" y="17" width="120" height="110" fill="var(--paint)" style={{ transform: `translateY(${(1 - level) * 98}px)` }} />
+        <path d="M78 0h42v120H70c26-20 30-70 8-120z" fill="#0002" />
+      </g>
+      <path d="M46 33h28" stroke="#2f0f07" strokeWidth="5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** A number whose digits roll to their new value. */
+export function Roll({ text, width }: { text: string; width: number }) {
+  return (
+    <div className={`roll${text.length > 6 ? " long" : ""}`} style={{ fontStretch: `${Math.round(width)}%` }}>
+      <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}>{text}</span>
+      {[...text].map((c, i) =>
+        /\d/.test(c) ? (
+          <span className="d" key={`${text.length}-${i}`} aria-hidden="true">
+            <span style={{ transform: `translateY(${-Number(c)}em)` }}>{[..."0123456789"].map((n) => <i key={n}>{n}</i>)}</span>
+          </span>
+        ) : (
+          <span key={`${text.length}-${i}`} aria-hidden="true">{c}</span>
+        ),
+      )}
+    </div>
+  )
+}
+
+export function Swatches({ value, onPick }: { value: string; onPick: (hex: string) => void }) {
+  const own = !WALLS.some(([, c]) => c === value)
+  return (
+    <div className="sws">
+      {WALLS.map(([name, c]) => (
+        <button key={c} type="button" aria-label={name} title={name} aria-pressed={c === value} style={{ background: c }} onClick={() => onPick(c)} />
+      ))}
+      <label className={own ? "on" : ""} title="Any colour">
+        <input type="color" aria-label="Any colour" value={value} onChange={(e) => onPick(e.target.value)} />
+      </label>
+    </div>
+  )
+}
+export const wallName = (hex: string) => WALLS.find(([, c]) => c === hex)?.[0] ?? "Your own colour"
+
+export function Back({ title, children }: { title: string; children?: ReactNode }) {
+  const { back } = useGalla()
+  return (
+    <>
+      <button className="back" onClick={back}>Back</button>
+      <h1>{title}</h1>
+      {children}
+    </>
+  )
+}
+
+/** A question with two answers. Rendered only while open. */
+export function Ask({ text, yes, risk, onYes, onNo }: { text: string; yes: string; risk?: boolean; onYes: () => void; onNo: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => ref.current?.showModal(), [])
+  return (
+    <dialog ref={ref} onClose={onNo}>
+      <p>{text}</p>
+      <button className={`go${risk ? " risk" : ""}`} onClick={onYes}>{yes}</button>
+      <button className="go calm" autoFocus onClick={onNo}>Keep as it is</button>
+    </dialog>
+  )
+}
+
+/** A rupee amount typed as text. */
+export function Rupees({ label, value, onChange, big, hint }: { label: string; value: string; onChange: (v: string) => void; big?: boolean; hint?: string }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <div className={`rs${big ? " big" : ""}`}><input className={big ? "big num" : "num"} inputMode="decimal" autoComplete="off" placeholder="0" value={value} onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, "").slice(0, 12))} /></div>
+      {hint && <small>{hint}</small>}
+    </label>
+  )
+}
+
+export const dayName = (d: string, today: string, o: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) => {
+  const ago = (Date.parse(today) - Date.parse(d)) / 864e5
+  if (ago === 0) return "Today"
+  if (ago === 1) return "Yesterday"
+  return new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", d.slice(0, 4) === today.slice(0, 4) ? o : { ...o, year: "numeric" })
+}
+export const shortDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })

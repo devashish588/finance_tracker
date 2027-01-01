@@ -51,6 +51,8 @@ export interface Settings {
   cycle: string
   /** More than one payday was missed: ask what money is really left. */
   ask?: boolean
+  /** Cycle whose usual income is not assumed, because the user counted their money before it came. */
+  counted?: string
   backupAt?: number
 }
 
