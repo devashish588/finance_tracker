@@ -11,7 +11,7 @@ import { call } from "@/lib/sync"
 import { problemText, useAccount } from "./account"
 import { MemberActions, Sharing } from "./online"
 import { useBackCloses, useGalla } from "./state"
-import { Ask, Back, dayName, Rupees } from "./ui"
+import { Ask, Back, dayName, Rupees, Panel } from "./ui"
 import { saveFile } from "./you"
 
 const TYPES: [Group["type"], string, string][] = [
@@ -147,11 +147,10 @@ function LineSheet({ g, start }: { g: Group; start: Draft }) {
   )
   const kinds: [Line["kind"], string][] = simple ? [["spend", "Spent"]] : fest ? [["spend", "Spent"], ["give", "Gave"], ["pay", "Repaid"]] : [["spend", "Spent"], ...(g.holder ? ([["give", "Into pot"]] as [Line["kind"], string][]) : []), ["pay", "Paid back"]]
   return (
-    <form className="over" role="dialog" aria-modal="true" aria-label={old ? t("Change line") : t("Add to {0}", [g.name])} onSubmit={submit}>
-      <div className="row">
+    <Panel label={old ? t("Change line") : t("Add to {0}", [g.name])} onSubmit={submit} close={close} head={<div className="row">
         <div className="seg">{kinds.map(([v, n]) => <button type="button" key={v} aria-pressed={kind === v} onClick={() => pick(v)}>{t(n)}</button>)}</div>
         <button type="button" style={{ fontWeight: 600 }} onClick={close}>{t("Close")}</button>
-      </div>
+      </div>}>
       <Rupees big label={t("Amount")} value={text} onChange={setText} />
       {kind === "spend" && <label className="field"><span>{t("What for?")}</span><input value={what} maxLength={60} list="items" onChange={(e) => setWhat(e.target.value)} placeholder={fest ? t("Bananas") : g.type === "flat" ? t("Electricity") : t("Dinner")} /></label>}
       <datalist id="items">{[...new Set([...(g.budgets ?? []).map((b) => b.item), ...k.lines.filter((l) => l.kind === "spend").map((l) => l.what)])].map((x) => <option key={x} value={x} />)}</datalist>
@@ -184,7 +183,7 @@ function LineSheet({ g, start }: { g: Group; start: Draft }) {
       <label className="field"><span>{repeat ? t("First time") : t("Date")}</span><input type="date" value={date} max={repeat ? undefined : today} onChange={(e) => e.target.value && (repeat || e.target.value <= today) && setDate(e.target.value)} /></label>
       <button className="go" disabled={!ok}>{t("Save")}</button>
       {old && <button type="button" className="go risk" onClick={remove}>{t("Delete this line")}</button>}
-    </form>
+    </Panel>
   )
 }
 
@@ -231,8 +230,7 @@ function Settings({ g }: { g: Group }) {
   }
   const fest = g.type === "fest"
   return (
-    <div className="over" role="dialog" aria-modal="true" aria-label={t("{0} settings", [g.name])}>
-      <div className="row"><h1>{t("Settings")}</h1><button autoFocus style={{ fontWeight: 600 }} onClick={() => history.back()}>{t("Close")}</button></div>
+    <Panel label={t("{0} settings", [g.name])} close={() => history.back()} head={<div className="row"><h1>{t("Settings")}</h1><button autoFocus style={{ fontWeight: 600 }} onClick={() => history.back()}>{t("Close")}</button></div>}>
       <Sharing g={g} />
       {boss && <label className="field"><span>{t("Name")}</span><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== g.name && put({ name: name.trim() })} /></label>}
       <h2>{t("People")}</h2>
@@ -277,7 +275,7 @@ function Settings({ g }: { g: Group }) {
       {g.shared && boss && g.shared.members.filter((m) => m.role === "manager").length > 1 && <button className="go calm" onClick={leave}>{t("Leave this group")}</button>}
       <button className="go risk" onClick={() => setAsk(true)}>{boss ? t("Delete this group") : t("Leave this group")}</button>
       {ask && <Ask text={!boss ? t("Leave {0}? Your entries stay for the others.", [g.name]) : g.shared ? t("Delete {0} for everyone? All entries and the history go too. This cannot be undone.", [g.name]) : t("Delete {0} and its {1} lines? Your share also leaves your own spending.", [g.name, mine.length])} yes={boss ? t("Delete group") : t("Leave this group")} risk onYes={erase} onNo={() => setAsk(false)} />}
-    </div>
+    </Panel>
   )
 }
 
@@ -433,13 +431,12 @@ export function GroupPage({ id }: { id: string }) {
         <ul className="list">{page.map(line)}{!page.length && <li className="item soft">{k.lines.length ? t("Nothing this month") : fest ? t("Nothing yet. Start with who has given") : t("Nothing yet. Add the first expense")}</li>}</ul>
       </main>
       {sheet === "settings" ? <Settings g={g} /> : sheet === "share" || sheet === "done" ? (
-        <form className="over" role="dialog" aria-modal="true" aria-label={t("Share a summary picture")} onSubmit={(e) => { e.preventDefault(); share() }}>
-          <div className="row"><h1>{t("Share a picture")}</h1><button type="button" style={{ fontWeight: 600 }} onClick={() => history.back()}>{t("Close")}</button></div>
+        <Panel label={t("Share a summary picture")} onSubmit={(e) => { e.preventDefault(); share() }} close={() => history.back()} head={<div className="row"><h1>{t("Share a picture")}</h1><button type="button" style={{ fontWeight: 600 }} onClick={() => history.back()}>{t("Close")}</button></div>}>
           <p className="soft" style={{ marginTop: 8 }}>{t("It shows names and amounts to everyone you send it to.")}</p>
           <label className="field"><span>{t("Your name in the picture")}</span><input value={owner} maxLength={40} onChange={(e) => setOwner(e.target.value)} placeholder={t("Me")} /></label>
           <button className="go" disabled={drawing}>{drawing ? t("Making the picture") : sheet === "done" ? t("Make it again") : t("Make the picture")}</button>
           {sheet === "done" && <><p role="status" style={{ marginTop: 12 }}>{t("Your picture is ready to send.")}</p><button type="button" className="go calm" onClick={() => history.back()}>{t("Done")}</button></>}
-        </form>
+        </Panel>
       ) : sheet && <LineSheet g={g} start={sheet} />}
     </>
   )

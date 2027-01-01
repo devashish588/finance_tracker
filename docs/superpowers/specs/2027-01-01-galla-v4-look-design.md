@@ -8,3 +8,4 @@
 - **Physics:** fired clay does not squash, so the pot rocks on its base. Coins fall, bounce, lie flat and go. Buttons use a sampled damped spring.
 - **Not done:** no animation library, no section-by-section fades. `scrolltype.co` could not be found, so the effects are our own.
 - **Reduced motion:** no springs, coins or turning; the story still follows the scroll.
+- **Glass (added on request):** the list on Home and every rising panel are frosted glass, 80% filled so text stays readable over any wall. Solid where the browser cannot blur, or when the phone asks for less transparency. One `Panel` in `components/ui.tsx` holds the handle, swipe down to close, and tap above to close.

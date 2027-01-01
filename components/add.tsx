@@ -5,7 +5,7 @@ import { useEffect, useState } from "react"
 import { cycle, newId, toPaise } from "@/lib/galla"
 import type { Entry } from "@/lib/types"
 import { useGalla } from "./state"
-import { shortDate } from "./ui"
+import { Panel, shortDate } from "./ui"
 
 const IN = ["Salary", "Freelance", "Gift", "Refund", "Other"]
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "<"]
@@ -67,7 +67,7 @@ export function AddSheet({ start, close }: { start: Partial<Entry>; close: (then
   const cats = kind === "in" ? IN : data.settings.cats
   const title = goal ? t("Put in {0}", [goal.name]) : t(start.kind === "adjust" ? start.cat! : "Savings")
   return (
-    <div className="over" role="dialog" aria-modal="true" aria-label={old ? t("Change entry") : t("Add money in or out")}>
+    <Panel label={old ? t("Change entry") : t("Add money in or out")} close={close} head={<>
       <div className="row">
         {fixed ? (
           <b style={{ fontSize: 18 }}>{title}</b>
@@ -85,6 +85,7 @@ export function AddSheet({ start, close }: { start: Partial<Entry>; close: (then
           {[...text].map((c, i) => <span key={`${i}${c}`}>{c}</span>)}
         </output>
       </div>
+      </>}>
       {!fixed && (
         <div className="chips" role="group" aria-label={t("Category")}>
           {[...new Set([...cats, ...(old && old.kind === kind ? [old.cat] : [])])].map((c) => <button key={c} aria-pressed={c === cat} onClick={() => setCat(c)}>{t(c)}</button>)}
@@ -103,6 +104,6 @@ export function AddSheet({ start, close }: { start: Partial<Entry>; close: (then
       </div>
       <button className="go" style={{ marginTop: 0 }} disabled={!value} onClick={submit}>{t("Save")}</button>
       {old && <button className="go risk" style={{ marginTop: 4 }} onClick={remove}>{t("Delete this entry")}</button>}
-    </div>
+    </Panel>
   )
 }

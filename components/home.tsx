@@ -61,7 +61,7 @@ export function Home({ hidden }: { hidden: boolean }) {
   const days = s.cycle.left > 1 ? t("{0} days", [s.cycle.left]) : t("{0} day", [1])
 
   return (
-    <main className="view" hidden={hidden} ref={view} onScroll={scrolled}>
+    <main className="view home" hidden={hidden} ref={view} onScroll={scrolled}>
       <div className="top">
         <i className="strip" />
         <span className="mini" aria-hidden="true">{over ? t("Over for today by") : t("Safe to spend today")}</span>
