@@ -72,9 +72,17 @@ export function GallaProvider({ children, welcome, splash }: { children: (toast:
   latest.current = raw
   const pot = useRef<Pot | null>(null)
 
+  // A reload that lands in the middle of a save would show the older data.
+  const saving = useRef(0), late = useRef(false)
   const refresh = useCallback(async () => {
+    if (saving.current) {
+      late.current = true
+      return
+    }
     try {
-      setData(await load())
+      const fresh = await load()
+      if (saving.current) late.current = true
+      else setData(fresh)
     } catch {
       setError(true)
     }
@@ -82,17 +90,24 @@ export function GallaProvider({ children, welcome, splash }: { children: (toast:
   useEffect(() => {
     refresh()
     channel?.addEventListener("message", refresh)
+    addEventListener("galladata", refresh)
     const clock = () => setToday(todayStr())
     const t = setInterval(clock, 30_000)
     document.addEventListener("visibilitychange", clock)
     return () => {
       channel?.removeEventListener("message", refresh)
+      removeEventListener("galladata", refresh)
       clearInterval(t)
       document.removeEventListener("visibilitychange", clock)
     }
   }, [refresh])
 
   const say = useCallback((text: string, undo?: () => void) => setToast({ text, undo }), [])
+  useEffect(() => {
+    const hear = (e: Event) => say((e as CustomEvent<string>).detail)
+    addEventListener("gallasay", hear)
+    return () => removeEventListener("gallasay", hear)
+  }, [say])
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(null), toast.undo ? 6000 : 4000)
@@ -106,13 +121,22 @@ export function GallaProvider({ children, welcome, splash }: { children: (toast:
       const next = withChange(now, change, settings)
       latest.current = next
       setData(next)
+      saving.current++
       try {
         await write({ put: [...(change.put ?? []), ...(settings ? ([["kv", { id: "settings", ...next.settings }]] as NonNullable<Change["put"]>) : [])], del: change.del })
+        dispatchEvent(new Event("gallawrite"))
         return true
       } catch {
+        saving.current--
         await refresh()
+        saving.current++
         say(t("That could not be saved. Your phone may be out of space."))
         return false
+      } finally {
+        if (!--saving.current && late.current) {
+          late.current = false
+          refresh()
+        }
       }
     },
     [refresh, say],
@@ -121,14 +145,15 @@ export function GallaProvider({ children, welcome, splash }: { children: (toast:
     async (d: Data) => {
       try {
         await replaceAll(d)
-        setData(d)
+        await refresh()
+        dispatchEvent(new Event("gallawrite"))
         return true
       } catch {
         say(t("That could not be saved. Your phone may be out of space."))
         return false
       }
     },
-    [say],
+    [say, refresh],
   )
 
   useEffect(() => {

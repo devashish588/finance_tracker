@@ -1,0 +1,286 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { DEFAULT_CATS } from "@/lib/backup"
+import { inr, todayStr } from "@/lib/galla"
+import { locale, t } from "@/lib/i18n"
+import { snapshot, write } from "@/lib/store"
+import { call, shareGroup, visitor } from "@/lib/sync"
+import { FUND, ME, type Group, type Line, type Person } from "@/lib/types"
+import { HALDI } from "@/lib/wall"
+import { problemText, signIn, useAccount } from "./account"
+import { useGalla } from "./state"
+import { Ask, Back, LanguageSwitch, PotArt } from "./ui"
+
+/** Account, on the You screen. */
+export function AccountCard() {
+  const { ready, account, again, offline, run, signOut } = useAccount()
+  const { say, go } = useGalla()
+  const [ask, setAsk] = useState<"out" | "lose" | "delete" | null>(null)
+  if (!ready) return null
+  if (!account)
+    return (
+      <>
+        <h2>{t("Account")}</h2>
+        <p className="soft"><small>{t("Sign in to open Galla on any phone, and to share groups with others.")}</small></p>
+        <button className="go" onClick={() => signIn("/#you")}>{t("Sign in with Google")}</button>
+        <button className="soft" style={{ width: "100%" }} onClick={() => go("privacy")}>{t("What Galla keeps about you")}</button>
+      </>
+    )
+  const leave = async () => {
+    await run(true)
+    const { outbox } = await snapshot()
+    setAsk(outbox.length ? "lose" : "out")
+  }
+  return (
+    <>
+      <h2>{t("Account")}</h2>
+      <p>{account.user.name}<br /><small className="soft">{again ? t("Your sign-in has run out. Nothing is lost.") : offline ? t("No connection. Changes will go later.") : account.synced ? t("Up to date at {0}", [new Date(account.synced).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" })]) : t("Updating")}</small></p>
+      {again ? <button className="go" onClick={() => signIn("/#you")}>{t("Sign in again")}</button> : <button className="go calm" onClick={() => run()}>{t("Update now")}</button>}
+      <button className="go calm" onClick={leave}>{t("Sign out")}</button>
+      <div className="row"><button className="soft" onClick={() => go("privacy")}>{t("What Galla keeps about you")}</button><button className="bad" onClick={() => setAsk("delete")}>{t("Delete account")}</button></div>
+      {ask === "out" && <Ask text={t("Sign out and remove your data from this phone? It stays in your account.")} yes={t("Sign out")} onYes={signOut} onNo={() => setAsk(null)} />}
+      {ask === "lose" && <Ask text={t("Some changes have not reached your account yet. Signing out now loses them.")} yes={t("Sign out and lose them")} risk onYes={signOut} onNo={() => setAsk(null)} />}
+      {ask === "delete" && (
+        <Ask text={t("Delete your account and everything of yours? In shared groups your name and entries stay, so the sums stay right. This cannot be undone.")} yes={t("Delete my account")} risk onNo={() => setAsk(null)}
+          onYes={async () => {
+            setAsk(null)
+            try {
+              await call("DELETE", "me")
+              await signOut()
+            } catch (e) {
+              say(problemText(e))
+            }
+          }} />
+      )}
+    </>
+  )
+}
+
+/** The page behind an invite link. */
+export function Join({ token }: { token: string }) {
+  const { ready, account, again, run } = useAccount()
+  const [look, setLook] = useState<{ id: string; name: string; type: Group["type"]; approve: boolean; joined: string | null; free: Person[] } | null>(null)
+  const [problem, setProblem] = useState("")
+  const [pid, setPid] = useState("")
+  const [name, setName] = useState("")
+  const [busy, setBusy] = useState(false)
+  const signedIn = !!account && !again
+  const open = async (id: string, role: string) => {
+    const now = await snapshot()
+    if (!now.settings) await write({ put: [["kv", { id: "settings", ...visitor(todayStr(), DEFAULT_CATS, HALDI) }]] })
+    await run(true)
+    dispatchEvent(new Event("galladata"))
+    location.hash = role === "waiting" ? "" : `group-${id}`
+  }
+  useEffect(() => {
+    if (!signedIn) return
+    call<NonNullable<typeof look>>("GET", `join/${token}`).then((l) => (l.joined ? open(l.id, l.joined) : setLook(l)), (e) => setProblem(problemText(e)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn, token])
+  const join = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setProblem("")
+    try {
+      const r = await call<{ id: string; role: string }>("POST", `join/${token}`, pid === "new" ? { name } : { pid })
+      await open(r.id, r.role)
+    } catch (x) {
+      setProblem(problemText(x))
+      call<NonNullable<typeof look>>("GET", `join/${token}`).then(setLook, () => {})
+      setPid("")
+    }
+    setBusy(false)
+  }
+  return (
+    <form className="app hello" onSubmit={join}>
+      <div className="row" style={{ alignItems: "flex-start" }}><PotArt level={0.55} id="join" /><div style={{ color: "var(--ink)" }} className="langbox"><LanguageSwitch /></div></div>
+      <h1 style={{ marginTop: 16 }}>{look ? t("Join {0}", [look.name]) : t("You are invited to a group")}</h1>
+      {!signedIn ? (
+        <>
+          <p style={{ marginTop: 8 }}>{t("Sign in so the others know who is adding what. Your own money stays private.")}</p>
+          <button type="button" className="go" disabled={!ready} onClick={() => signIn(`/#join-${token}`)}>{t("Sign in with Google")}</button>
+        </>
+      ) : look ? (
+        <>
+          <h2>{t("Which one are you?")}</h2>
+          <div className="chips wrap" style={{ margin: 0, padding: 0 }} role="group" aria-label={t("Which one are you?")}>
+            {look.free.map((p) => <button type="button" key={p.id} aria-pressed={pid === p.id} onClick={() => setPid(p.id)}>{p.name}</button>)}
+            <button type="button" aria-pressed={pid === "new"} onClick={() => setPid("new")}>{t("I am not in the list")}</button>
+          </div>
+          {pid === "new" && <label className="field"><span>{t("Your name")}</span><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>}
+          {look.approve && <p style={{ marginTop: 12 }}>{t("A manager will let you in.")}</p>}
+          <button className="go" disabled={busy || !pid || (pid === "new" && !name.trim())}>{t("Join")}</button>
+        </>
+      ) : !problem && <p style={{ marginTop: 8 }}>{t("Opening")}</p>}
+      {problem && <p role="alert" style={{ marginTop: 12 }}><b>{problem}</b></p>}
+      <button type="button" style={{ marginTop: 6, fontWeight: 600 }} onClick={() => (location.hash = "")}>{t("Not now")}</button>
+    </form>
+  )
+}
+
+/** Invite link and accounts, in a group's settings. */
+export function Sharing({ g }: { g: Group }) {
+  const { ready, account, again, run } = useAccount()
+  const { say, data } = useGalla()
+  const [busy, setBusy] = useState(false)
+  const s = g.shared
+  const act = async (work: () => Promise<unknown>) => {
+    setBusy(true)
+    try {
+      await work()
+      await run(true)
+    } catch (e) {
+      say(problemText(e))
+      await run(true)
+    }
+    setBusy(false)
+  }
+  if (!ready) return null
+  if (!account || again)
+    return (
+      <>
+        <h2>{t("Everyone adds from their own phone")}</h2>
+        <p className="soft"><small>{t("Sign in, then send a link. Others see and add entries live.")}</small></p>
+        <button className="go" onClick={() => signIn(`/#group-${g.id}`)}>{t("Sign in with Google")}</button>
+      </>
+    )
+  if (!s)
+    return (
+      <>
+        <h2>{t("Everyone adds from their own phone")}</h2>
+        <p className="soft"><small>{t("Puts this group online, then gives you a link to send. Your own money stays private.")}</small></p>
+        <button className="go" disabled={busy} onClick={() => act(async () => { await shareGroup(g, data.lines, account.user); await call("POST", `groups/${g.id}/invite`, { on: true, approve: false }) })}>{busy ? t("Updating") : t("Share this group")}</button>
+      </>
+    )
+  if (s.role !== "manager") return null
+  const link = s.invite ? `${location.origin}/#join-${s.invite}` : ""
+  const send = async () => {
+    const text = t("Join {0} on Galla", [g.name])
+    if (matchMedia("(pointer: coarse)").matches && navigator.share) {
+      try {
+        return await navigator.share({ title: text, text, url: link })
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return
+      }
+    }
+    await navigator.clipboard.writeText(link).then(() => say(t("Link copied")), () => say(link))
+  }
+  const invite = (x: object) => act(() => call("POST", `groups/${g.id}/invite`, { on: true, approve: !!s.approve, ...x }))
+  return (
+    <>
+      <h2>{t("Invite link")}</h2>
+      {link ? (
+        <>
+          <button className="go" onClick={send}>{t("Send the link")}</button>
+          <label className="check"><span>{t("I approve each person who joins")}</span><input type="checkbox" disabled={busy} checked={!!s.approve} onChange={(e) => invite({ approve: e.target.checked })} /></label>
+          <div className="row"><button className="soft" disabled={busy} onClick={() => invite({ renew: true })}>{t("Make a new link")}</button><button className="bad" disabled={busy} onClick={() => invite({ on: false })}>{t("Turn the link off")}</button></div>
+        </>
+      ) : (
+        <button className="go" disabled={busy} onClick={() => invite({})}>{t("Turn the link on")}</button>
+      )}
+      {s.members.filter((m) => m.role === "manager").length < 2 && <p className="soft" style={{ marginTop: 8 }}><small>{t("Make someone else a manager too, so the group does not depend on one phone.")}</small></p>}
+    </>
+  )
+}
+
+/** What a person's account may do, next to their name. */
+export function MemberActions({ g, id }: { g: Group; id: string }) {
+  const { run } = useAccount()
+  const { say } = useGalla()
+  const [open, setOpen] = useState(false)
+  const s = g.shared
+  const m = s?.members.find((x) => x.pid === (id === ME ? s.pid : id))
+  if (!s || !m) return null
+  const set = async (to: string) => {
+    setOpen(false)
+    try {
+      await call("POST", `groups/${g.id}/members`, { pid: m.pid, to })
+    } catch (e) {
+      say(problemText(e))
+    }
+    await run(true)
+  }
+  const label = { manager: t("Manager"), member: t("Has joined"), waiting: t("Wants to join") }[m.role]
+  if (s.role !== "manager") return <small className="soft">{label}</small>
+  return (
+    <span style={{ textAlign: "end", flex: "none" }}>
+      <button style={{ fontWeight: 600 }} aria-expanded={open} onClick={() => setOpen(!open)}>{label}</button>
+      {open && (
+        <span style={{ display: "grid", justifyItems: "end" }}>
+          {m.name && <small className="soft">{t("Google name: {0}", [m.name])}</small>}
+          {m.role === "waiting" && <button onClick={() => set("member")}>{t("Let them in")}</button>}
+          {m.role === "member" && <button onClick={() => set("manager")}>{t("Make manager")}</button>}
+          {m.role === "manager" && id !== ME && <button onClick={() => set("member")}>{t("No longer manager")}</button>}
+          {id !== ME && <button className="bad" onClick={() => set("remove")}>{t("Remove their access")}</button>}
+        </span>
+      )}
+    </span>
+  )
+}
+
+type Event = { n: number; at: number; who: string; what: string; before: Line | string | null; after: Line | string | null }
+export function History({ gid }: { gid: string }) {
+  const { data } = useGalla()
+  const [list, setList] = useState<Event[] | null>(null)
+  const [more, setMore] = useState(false)
+  const [problem, setProblem] = useState("")
+  const g = data.groups.find((x) => x.id === gid)
+  const fetchMore = (before = 0) =>
+    call<{ history: Event[] }>("GET", `groups/${gid}/history?before=${before}`).then((r) => {
+      setList((l) => [...(before ? (l ?? []) : []), ...r.history])
+      setMore(r.history.length === 50)
+    }, (e) => setProblem(problemText(e)))
+  useEffect(() => {
+    fetchMore()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gid])
+  const person = (pid: unknown) => g?.people.find((p) => p.id === (pid === g.shared?.pid ? ME : pid))?.name ?? "?"
+  const words = (h: Event) => {
+    const l = (h.after ?? h.before) as Line | null, was = h.before as Line | null
+    const thing = l?.kind === "give" ? t("the contribution of {0}", [person(l.by)]) : l?.kind === "pay" ? t("a payment to {0}", [l.to === FUND ? t("fund") : person(l.to)]) : t(l?.what ?? "")
+    switch (h.what) {
+      case "added": return t("{0} added {1}, {2}", [h.who, thing, inr(l!.amount)])
+      case "deleted": return t("{0} deleted {1}, {2}", [h.who, thing, inr(l!.amount)])
+      case "changed": return was && was.amount !== l!.amount ? t("{0} changed {1} from {2} to {3}", [h.who, thing, inr(was.amount), inr(l!.amount)]) : t("{0} changed {1}", [h.who, thing])
+      case "shared": return t("{0} shared the group", [h.who])
+      case "settings": return t("{0} changed the settings", [h.who])
+      case "link on": return t("{0} turned the invite link on", [h.who])
+      case "link off": return t("{0} turned the invite link off", [h.who])
+      case "joined": return t("{0} joined as {1}", [h.who, person(h.after)])
+      case "asked to join": return t("{0} asked to join as {1}", [h.who, person(h.after)])
+      case "approved": return t("{0} let {1} in", [h.who, person(h.after)])
+      case "removed": return t("{0} removed the access of {1}", [h.who, person(h.after)])
+      case "made manager": return t("{0} made {1} a manager", [h.who, person(h.after)])
+      case "made member": return t("{0} made {1} a member", [h.who, person(h.after)])
+      default: return t("{0} left", [h.who])
+    }
+  }
+  return (
+    <main className="view plain">
+      <Back title={t("Who changed what")} />
+      <ul className="list" style={{ marginTop: 10 }}>{list?.map((h) => <li className="item" key={h.n}><span>{words(h)}<small>{new Date(h.at).toLocaleString(locale(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</small></span></li>)}</ul>
+      {!list && !problem && <p className="soft">{t("Opening")}</p>}
+      {problem && <p role="alert">{problem}</p>}
+      {more && <button className="go calm" onClick={() => fetchMore(list![list!.length - 1].n)}>{t("Show more")}</button>}
+    </main>
+  )
+}
+
+export function Privacy() {
+  const points = [
+    "Without an account, everything stays on your phone. Nobody else can see it, not even the person who runs Galla.",
+    "With an account, Galla keeps your name, your Google account number and the entries you add, so you can open them on another phone. It does not keep your email address.",
+    "Your own money is never shown to other people. In a shared group, its members see that group’s names and entries, and nothing else of yours.",
+    "Data is stored with Cloudflare. The person who runs Galla could read it there, and uses it only to keep Galla working.",
+    "There are no ads and no tracking, and nothing is sold.",
+    "You can delete your account at any time under You. Your own entries are deleted. In shared groups your name and entries stay, so the sums stay right for the others.",
+    "Galla never asks for a UPI PIN, an OTP or a bank password.",
+  ]
+  return (
+    <main className="view plain">
+      <Back title={t("What Galla keeps about you")} />
+      <ul style={{ listStyle: "disc", paddingLeft: 20, marginTop: 12 }}>{points.map((p) => <li key={p} style={{ marginBottom: 12 }}>{t(p)}</li>)}</ul>
+    </main>
+  )
+}

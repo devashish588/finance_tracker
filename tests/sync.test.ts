@@ -135,7 +135,7 @@ describe("a shared group on two phones", () => {
   it("shows each person as themselves, with the same sums", async () => {
     const { dev, mama } = await two()
     const [d, m] = [await dev.group(), await mama.group()]
-    expect(d.g!.people.map((p) => p.name)).toEqual(["Devashish", "Mama", "Anu"])
+    expect(d.g!.people.map((p: { name: string }) => p.name)).toEqual(["Devashish", "Mama", "Anu"])
     expect(m.g!.people[0]).toMatchObject({ id: "me", name: "Mama" })
     const dk = ledger(d.g!, d.lines), mk = ledger(m.g!, m.lines)
     expect(dk.balance.mama).toBe(mk.balance.me)

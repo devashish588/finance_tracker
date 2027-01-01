@@ -3,6 +3,7 @@
 import { t } from "@/lib/i18n"
 import { useEffect, useRef, useState } from "react"
 import { addDays, daysBetween, forecast, pace, summary } from "@/lib/galla"
+import { useAccount } from "./account"
 import { EntryRow } from "./activity"
 import { GroupStatus } from "./groups"
 import { useGalla } from "./state"
@@ -10,6 +11,7 @@ import { PotArt, reduced, Roll, shortDate } from "./ui"
 
 export function Home({ hidden }: { hidden: boolean }) {
   const { data, today, money, money0, pot, go, edit, save } = useGalla()
+  const { waiting } = useAccount()
   const box = useRef<HTMLDivElement>(null)
   const view = useRef<HTMLElement>(null)
   const [solid, setSolid] = useState(false)
@@ -60,12 +62,17 @@ export function Home({ hidden }: { hidden: boolean }) {
           </div>
           <Roll text={money0(Math.abs(s.safe))} width={s.perDay > 0 ? 75 + 50 * Math.max(0, Math.min(1, s.safe / s.perDay)) : 75} />
           <div>
-            {!over ? t("{0} left for {1}", [money0(s.left), days]) : s.left <= 0 ? t("Your spending money is finished, with {0} to go", [days]) : s.cycle.left > 1 ? t("Tomorrow starts at {0}", [money0(tomorrow)]) : t("New money starts tomorrow")}
+            {data.settings.unset ? t("Set up your own money to see this") : !over ? t("{0} left for {1}", [money0(s.left), days]) : s.left <= 0 ? t("Your spending money is finished, with {0} to go", [days]) : s.cycle.left > 1 ? t("Tomorrow starts at {0}", [money0(tomorrow)]) : t("New money starts tomorrow")}
           </div>
         </div>
         <div className="potbox" ref={box}>{!solid && <PotArt level={s.level} id="homepot" />}</div>
       </div>
       <div className="sheet">
+        {data.settings.unset && (
+          <button className="card fill" onClick={() => go("setup")}>
+            <span>{t("Your own money is not set up yet")}<strong>{t("See what you can spend each day")}</strong></span><b>{t("Start")}</b>
+          </button>
+        )}
         {data.settings.ask && (
           <button className="card" onClick={() => go("fix")}>
             <span>{t("Welcome back. It has been a while")}<strong>{t("How much do you have now?")}</strong></span><b>{t("Set")}</b>
@@ -76,7 +83,7 @@ export function Home({ hidden }: { hidden: boolean }) {
             <span>{data.settings.counted === s.cycle.start ? t("Not counted yet") : t("Counting your usual {0}", [money0(data.settings.income)])}<strong>{t("Has your money arrived?")}</strong></span><b>{t("Add")}</b>
           </button>
         )}
-        <button className={`card${short ? " fill" : ""}`} onClick={() => go("forecast")}>
+        {!data.settings.unset && <button className={`card${short ? " fill" : ""}`} onClick={() => go("forecast")}>
           <span>
             {p.ready || s.left <= 0 ? t("At this pace") : t("Learning how you spend")}
             <strong>
@@ -84,7 +91,7 @@ export function Home({ hidden }: { hidden: boolean }) {
             </strong>
           </span>
           <b>{t("See")}</b>
-        </button>
+        </button>}
         {old && (
           <button className="card" onClick={() => go("you")}>
             <span>{t("Your data is only on this phone")}<strong>{t("Save a backup")}</strong></span><b>{t("Open")}</b>
@@ -97,6 +104,7 @@ export function Home({ hidden }: { hidden: boolean }) {
         </ul>
         <h2>{t("Shared with others")}</h2>
         <ul className="list">
+          {waiting.map((id) => <li className="item soft" key={id}>{t("Waiting for a manager to let you into a group")}</li>)}
           {data.groups.filter((g) => !g.closed).map((g) => (
             <li key={g.id}>
               <button className="item" onClick={() => go(`group-${g.id}`)}><span>{g.name}<small><GroupStatus g={g} /></small></span><b>{t("Open")}</b></button>

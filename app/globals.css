@@ -156,3 +156,6 @@ dialog { border: 0; border-radius: 24px; padding: 22px; max-width: min(360px, ca
 .app dialog .go { margin-top: 16px; }
 :lang(hi) h1 { letter-spacing: 0; line-height: 1.25; }
 .langbox .seg { background: var(--bg); }
+.pill[hidden] { display: none; } .grid td button:disabled { cursor: default; } .plainbtn { width: 100%; }
+.app > div > .hello, .app .hello { z-index: 5; }
+.hello .chips button { border-color: currentColor; } .hello .chips [aria-pressed=true] { background: var(--wi); color: light-dark(var(--wall), var(--bg)); border-color: var(--wi); }
