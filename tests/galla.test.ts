@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest"
+import { addDays, catchUp, cycle, dueDates, forecast, inr, pace, plan, rollover, summary, toPaise } from "../lib/galla"
+import type { Bill, Data, Entry } from "../lib/types"
+
+const R = 100
+let n = 0
+const e = (date: string, kind: Entry["kind"], rupees: number, cat = "Food"): Entry => ({ id: `e${n++}`, date, kind, amount: rupees * R, cat, at: n })
+const bill = (o: Partial<Bill>): Bill => ({ id: `b${n++}`, name: "Bill", amount: 1000 * R, every: "month", day: 5, from: "2026-01-01", ...o })
+const data = (o: Omit<Partial<Data>, "settings"> & { settings?: Partial<Data["settings"]> } = {}): Data => ({
+  entries: o.entries ?? [], bills: o.bills ?? [], goals: o.goals ?? [],
+  settings: { payday: 1, income: 31000 * R, save: 0, wall: "#f7b500", cats: [], hide: false, cycle: "2027-01-01", ...o.settings },
+})
+
+describe("cycle", () => {
+  it("runs payday to the day before the next", () => {
+    expect(cycle("2027-01-16", 1)).toEqual({ start: "2027-01-01", end: "2027-01-31", next: "2027-02-01", days: 31, left: 16 })
+    expect(cycle("2027-01-16", 28)).toMatchObject({ start: "2026-12-28", end: "2027-01-27", left: 12 })
+  })
+  it("uses the last day of short months for payday 31", () => {
+    expect(cycle("2027-02-28", 31)).toMatchObject({ start: "2027-02-28", end: "2027-03-30" })
+    expect(cycle("2027-02-27", 31)).toMatchObject({ start: "2027-01-31", end: "2027-02-27", left: 1 })
+  })
+})
+
+describe("summary", () => {
+  it("gives an even share of what is left, less today's spending", () => {
+    const s = summary(data({ entries: [e("2027-01-02", "out", 15000), e("2027-01-16", "out", 400)] }), "2027-01-16")
+    expect(s.left).toBe(15600 * R)
+    expect(s.perDay).toBe(1000 * R)
+    expect(s.safe).toBe(600 * R)
+  })
+  it("goes negative after overspending", () => {
+    expect(summary(data({ entries: [e("2027-01-31", "out", 31500)] }), "2027-01-31").safe).toBe(-500 * R)
+  })
+  it("sets aside bills, a twelfth of yearly bills, and savings", () => {
+    const d = data({ bills: [bill({}), bill({ every: "year", month: 8, amount: 12000 * R })], settings: { save: 5000 * R } })
+    expect(summary(d, "2027-01-10").left).toBe((31000 - 1000 - 1000 - 5000) * R)
+  })
+  it("counts money put in goals inside the savings target, and only the excess on top", () => {
+    const d = (x: number) => data({ entries: [e("2027-01-03", "save", x)], settings: { save: 5000 * R } })
+    expect(summary(d(2000), "2027-01-10").left).toBe(26000 * R)
+    expect(summary(d(7000), "2027-01-10").left).toBe(24000 * R)
+  })
+  it("replaces the usual salary with the real one, and adds other money in", () => {
+    const d = data({ entries: [e("2027-01-02", "in", 40000, "Salary"), e("2027-01-05", "in", 500, "Gift")] })
+    expect(summary(d, "2027-01-10").left).toBe(40500 * R)
+  })
+  it("supports irregular income", () => {
+    const d = data({ entries: [e("2027-01-09", "in", 9000, "Freelance")], settings: { income: 0 } })
+    expect(summary(d, "2027-01-08").left).toBe(0)
+    expect(summary(d, "2027-01-10").left).toBe(9000 * R)
+  })
+  it("counts a salary that lands a few days early in the next cycle", () => {
+    const d = data({ entries: [e("2027-01-28", "in", 50000, "Salary")] })
+    expect(summary(d, "2027-01-29").left).toBe(31000 * R)
+    expect(summary(d, "2027-02-01").left).toBe(50000 * R)
+  })
+  it("skips bills that were due before they were added, and finished loans", () => {
+    expect(summary(data({ bills: [bill({ from: "2027-01-10" })] }), "2027-01-10").bills).toBe(0)
+    expect(summary(data({ bills: [bill({ until: "2026-12-31" })] }), "2027-01-10").bills).toBe(0)
+  })
+  it("knows which bills are still to come", () => {
+    const s = summary(data({ bills: [bill({}), bill({ day: 20, name: "Rent" })] }), "2027-01-10")
+    expect(s.upcoming.map((u) => [u.bill.name, u.date])).toEqual([["Rent", "2027-01-20"]])
+  })
+})
+
+it("dueDates handles the 31st across a cycle that spans months", () => {
+  expect(dueDates(bill({ day: 31 }), "2027-02-10", "2027-04-09")).toEqual(["2027-02-28", "2027-03-31"])
+})
+
+describe("pace and forecast", () => {
+  const days = (k: number, rupees = 700) => Array.from({ length: k }, (_, i) => e(addDays("2027-01-16", -i - 1), "out", rupees))
+  it("needs seven days", () => {
+    expect(pace(data({ entries: days(6) }), "2027-01-16").ready).toBe(false)
+    expect(pace(data({ entries: days(7) }), "2027-01-16")).toMatchObject({ ready: true, perDay: 700 * R })
+  })
+  it("counts days with no spending, and ignores today", () => {
+    const p = pace(data({ entries: [e("2027-01-06", "out", 1000), e("2027-01-16", "out", 9999)] }), "2027-01-16")
+    expect(p.perDay).toBe(100 * R)
+  })
+  it("finds the zero date and a range around it", () => {
+    const f = forecast(9670 * R, 684 * R, [200, 684, 1168].map((x) => x * R), "2027-01-16")
+    expect(f.zero).toBe("2027-01-31")
+    expect(f.early <= f.zero && f.zero <= f.late).toBe(true)
+  })
+  it("copes with no money and no spending", () => {
+    expect(forecast(0, 500, [500], "2027-01-16").zero).toBe("2027-01-16")
+    expect(forecast(1000, 0, [0], "2027-01-16").zero).toBe(null)
+  })
+})
+
+describe("plan", () => {
+  it("suggests savings from real habits", () => {
+    const entries = Array.from({ length: 10 }, (_, i) => e(addDays("2027-01-16", -i - 1), "out", 600))
+    const p = plan(data({ entries, bills: [bill({ amount: 10000 * R })] }), "2027-01-16", 50000 * R)
+    expect(p.free).toBe(40000 * R)
+    expect(p).toMatchObject({ start: "2027-02-01", days: 28, now: false })
+    expect(p.options).toEqual([23200 * R, 24800 * R, 27400 * R])
+  })
+  it("never suggests negative savings", () => {
+    expect(plan(data({ bills: [bill({ amount: 90000 * R })] }), "2027-01-16", 50000 * R)).toMatchObject({ free: 0, options: [0, 0, 0] })
+  })
+})
+
+describe("rollover", () => {
+  it("does nothing within a cycle", () => expect(rollover(data(), "2027-01-20")).toBe(null))
+  it("carries over what was left, even below zero", () => {
+    const r = rollover(data({ entries: [e("2027-01-09", "out", 32000)] }), "2027-02-01")!
+    expect(r.entry).toMatchObject({ kind: "adjust", amount: -1000 * R, date: "2027-02-01" })
+    expect(r.settings.cycle).toBe("2027-02-01")
+  })
+  it("starts a waiting plan", () => {
+    const r = rollover(data({ settings: { next: { from: "2027-02-01", income: 5, save: 2 } } }), "2027-02-03")!
+    expect(r.settings).toMatchObject({ income: 5, save: 2, next: undefined })
+  })
+  it("asks instead of guessing after months away", () => {
+    const r = rollover(data(), "2027-04-10")!
+    expect(r.entry).toBeUndefined()
+    expect(r.settings.ask).toBe(true)
+  })
+  it("ignores a clock that went backwards", () => expect(rollover(data(), "2026-12-20")).toBe(null))
+})
+
+describe("catchUp", () => {
+  const check = (d: Data, actual: number) => {
+    const add = catchUp(d, "2027-01-16", actual)
+    const s = summary({ ...d, entries: [...d.entries, ...add] }, "2027-01-16")
+    expect(s.left + s.upcomingTotal).toBe(actual)
+    return add
+  }
+  it("spreads missing money over the days since the last entry", () => {
+    const add = check(data({ entries: [e("2027-01-12", "out", 1000)], bills: [bill({ day: 20 })] }), 29000 * R + 1)
+    expect(add.map((x) => x.date)).toEqual(["2027-01-13", "2027-01-14", "2027-01-15"])
+    expect(add.every((x) => x.kind === "out")).toBe(true)
+  })
+  it("adds extra money as a correction", () => expect(check(data(), 40000 * R)[0].kind).toBe("adjust"))
+  it("returns nothing when it already matches", () => expect(catchUp(data(), "2027-01-16", 31000 * R)).toEqual([]))
+  it("treats a long gap as a correction, not spending", () => {
+    expect(check(data({ settings: { ask: true } }), 500 * R)[0].kind).toBe("adjust")
+  })
+})
+
+it("formats and reads rupees exactly", () => {
+  expect(inr(123456700)).toBe("₹12,34,567")
+  expect(inr(-1050)).toBe("−₹10.50")
+  expect(toPaise("0.1") + toPaise("0.2")).toBe(30)
+  expect(toPaise("1,234.5")).toBe(123450)
+  expect(toPaise("abc")).toBe(0)
+})
