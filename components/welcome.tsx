@@ -45,8 +45,10 @@ export function Welcome({ done }: { done: (d: Data) => Promise<boolean> }) {
     <form className="app hello" onSubmit={next}>
       {step === 0 && (
         <>
-          <div style={{ alignSelf: "flex-end", marginBottom: 12, color: "var(--ink)" }} className="langbox"><LanguageSwitch /></div>
-          <PotArt level={0.55} id="hello" />
+          <div className="row" style={{ alignItems: "flex-start" }}>
+            <PotArt level={0.55} id="hello" />
+            <div style={{ color: "var(--ink)" }} className="langbox"><LanguageSwitch /></div>
+          </div>
           <h1 style={{ marginTop: 20, fontSize: 38 }}>{t("Galla tells you what you can spend today")}</h1>
           <p style={{ margin: "10px 0 20px" }}>{t("And the day your money runs out, early enough to change it. Free, no sign-up, and everything stays on this phone.")}</p>
           <b>{t("Pick your colour, {0}", [wallLabel(wall)])}</b>

@@ -132,7 +132,7 @@ dialog { border: 0; border-radius: 24px; padding: 22px; max-width: min(360px, ca
 .hello { position: absolute; inset: 0; overflow-y: auto; background: var(--wall); color: var(--wi); padding: calc(28px + var(--top)) 24px 28px; display: flex; flex-direction: column; --near: var(--wall); }
 .hello .field input, .hello .field select { background: var(--bg); color: var(--ink); border-color: transparent; }
 .hello .go { background: var(--wi); color: light-dark(var(--wall), var(--bg)); } .hello .go { margin-top: auto; }
-.hello svg { width: 190px; margin: 0 auto; display: block; }
+.hello svg { width: clamp(88px, 15dvh, 150px); flex: none; margin-left: -8px; display: block; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 
 .field textarea { width: 100%; border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 12px; background: var(--bg); color: inherit; font: inherit; resize: vertical; }
