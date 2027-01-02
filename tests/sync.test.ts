@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { api } from "../server/api"
 import type { Env } from "../server/types"
 import type { Entry, Group, Line } from "../lib/types"
-import { ledger } from "../lib/groups"
+import { dueRepeats, ledger, myEntries } from "../lib/groups"
+import { parseBackup, toBackup } from "../lib/backup"
 import { fakeD1 } from "./d1"
 
 let env: Env
@@ -218,5 +219,89 @@ describe("a shared phone", () => {
     await one.eraseAll()
     const s = await one.snapshot()
     expect([s.entries, s.groups, s.lines, s.outbox, s.settings, s.account]).toEqual([[], [], [], [], null, null])
+  })
+})
+
+describe("a group that goes away", () => {
+  const mine = async (p: Awaited<ReturnType<typeof phone>>) => { const d = (await p.load())!; return [...d.entries, ...myEntries(d.groups, d.lines)].reduce((a, e) => a + e.amount, 0) }
+  it("leaves my own share in my spending, on every phone, and does not count it twice when it comes back", async () => {
+    const { dev, mama } = await two()
+    const before = await mine(mama)
+    expect(before).toBeGreaterThan(0)
+    await dev.ask("DELETE", "groups/puja")
+    await mama.sync()
+    expect([(await mama.group()).g, await mine(mama)]).toEqual([undefined, before])
+    const other = await phone("2", "Mama")
+    await other.enter("none"); await other.sync()
+    expect(await mine(other)).toBe(before)
+    await dev.ask("POST", "trash/puja")
+    await mama.sync(); await other.sync(); await mama.sync()
+    expect([await mine(mama), await mine(other), (await mama.load())!.entries]).toEqual([before, before, []])
+  })
+})
+describe("restoring a backup", () => {
+  it("leaves a group that is online as it is for everyone", async () => {
+    const { dev, mama } = await two()
+    const file = toBackup((await dev.load())!)
+    await dev.write({ put: [["lines", { ...(await dev.group()).lines[0], amount: 950 }]] })
+    await dev.sync()
+    await dev.replaceAll(parseBackup(file))
+    await dev.sync(); await mama.sync()
+    for (const p of [dev, mama]) expect((await p.group()).lines.map((l) => l.amount)).toEqual([950])
+  })
+  it("brings back a group that is no longer online, as one of this phone, once", async () => {
+    const { dev } = await two()
+    const file = toBackup((await dev.load())!)
+    await dev.ask("DELETE", "groups/puja")
+    await dev.sync()
+    for (let i = 0; i < 2; i++) { await dev.replaceAll(parseBackup(file)); await dev.sync() }
+    const d = (await dev.load())!
+    expect(d.groups).toHaveLength(1)
+    expect(d.groups[0].shared).toBeUndefined()
+    // Its own ids, so that bringing the first one back from the trash cannot mix the two.
+    expect([d.groups[0].id, d.lines[0].id]).not.toEqual(expect.arrayContaining(["puja"]))
+    expect(d.lines[0].id).not.toBe("a")
+    expect(d.lines.map((l) => [l.gid, l.amount])).toEqual([[d.groups[0].id, 1000]])
+    expect(d.entries).toEqual([])
+  })
+})
+describe("two managers", () => {
+  const flat = async () => {
+    const p = await two()
+    await p.dev.ask("POST", "groups/puja/members", { pid: "mama", to: "manager" })
+    await p.dev.sync(); await p.mama.sync()
+    return p
+  }
+  it("both keep their change to the settings", async () => {
+    const { dev, mama } = await flat()
+    const d = (await dev.group()).g!, m = (await mama.group()).g!
+    await dev.write({ put: [["groups", { ...d, people: [...d.people, { id: "didi", name: "Didi" }], budgets: [{ item: "Pandal", amount: 5 }] }]] })
+    await dev.sync()
+    await mama.write({ put: [["groups", { ...m, name: "Puja 2027", people: m.people, budgets: [{ item: "Food", amount: 7 }] }]] })
+    await mama.sync(); await dev.sync()
+    for (const p of [dev, mama]) {
+      const g = (await p.group()).g!
+      expect([g.name, g.people.map((x: { name: string }) => x.name).sort(), g.budgets!.map((b: { item: string }) => b.item)]).toEqual(["Puja 2027", ["Anu", "Devashish", "Didi", "Mama"], ["Pandal", "Food"]])
+    }
+  })
+  it("a bill that adds itself never replaces the one someone corrected or deleted", async () => {
+    const { dev, mama } = await flat()
+    const g = (await dev.group()).g!
+    const r = (id: string) => ({ id, what: id, amount: 1500, by: "me", split: { me: 1, mama: 1 }, day: 1, next: "2027-03" })
+    await dev.write({ put: [["groups", { ...g, repeats: [r("rent"), r("wifi")] }]] })
+    await dev.sync(); await mama.sync()
+    const add = async (p: typeof dev) => { const x = dueRepeats((await p.group()).g!, "2027-03-02")!; await p.write({ put: [["groups", x.group], ...x.lines.map((l) => ["lines", l] as ["lines", Line])] }) }
+    await add(dev); await dev.sync()
+    const rent = (await dev.group()).lines.find((l) => l.id === "rent-2027-03")!
+    await dev.write({ put: [["lines", { ...rent, amount: 1550, auto: undefined }]], del: [["lines", "wifi-2027-03"]] }); await dev.sync()
+    await add(mama); await mama.sync(); await dev.sync()
+    for (const p of [dev, mama]) expect((await p.group()).lines.filter((l) => l.id !== "a").map((l) => [l.id, l.amount])).toEqual([["rent-2027-03", 1550]])
+  })
+  it("undoing a deletion is not called a clash", async () => {
+    const { dev } = await two()
+    const l = (await dev.group()).lines[0]
+    await dev.write({ del: [["lines", l.id]] }); await dev.sync()
+    await dev.write({ put: [["lines", l]] })
+    expect((await dev.sync())!.clashed).toBe(0)
   })
 })

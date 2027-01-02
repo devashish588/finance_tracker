@@ -18,7 +18,11 @@ type Ctx = {
   /** Groups that have not let me in yet. */
   waiting: string[]
   run(quiet?: boolean): Promise<void>
-  signOut(): Promise<void>
+  signOut(to?: string): Promise<void>
+  /** Why signing in did not work, for screens before the app itself. */
+  notice: string
+  /** Someone else signed in on a phone that holds this person's account. */
+  other: string | null
 }
 const Context = createContext<Ctx | null>(null)
 export const useAccount = () => useContext(Context)!
@@ -37,6 +41,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [offline, setOffline] = useState(false)
   const [waiting, setWaiting] = useState<string[]>([])
   const [choice, setChoice] = useState<User | null>(null)
+  const [notice, setNotice] = useState("")
+  const [other, setOther] = useState<string | null>(null)
   const busy = useRef<Promise<void> | null>(null)
   const more = useRef(false)
 
@@ -91,7 +97,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const q = new URLSearchParams(location.search).get("signin")
       if (q) {
         history.replaceState(null, "", location.pathname + location.hash)
-        if (q !== "cancelled") setTimeout(() => tell(t("Sign-in did not work. Please try again.")), 800)
+        if (q !== "cancelled") {
+          setNotice("Sign-in did not work. Please try again.")
+          setTimeout(() => tell(t("Sign-in did not work. Please try again.")), 800)
+        }
       }
       try {
         const { user, push: key } = await call<{ user: User | null; push?: string }>("GET", "me")
@@ -102,6 +111,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         if (mine && mine.user.id !== user.id) {
           await call("POST", "auth/out").catch(() => {})
           setAgain(true)
+          setOther(mine.user.name)
           return setTimeout(() => tell(t("This phone holds {0}’s account. Sign out first to switch.", [mine.user.name])), 800)
         }
         if (!mine) {
@@ -145,11 +155,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }
   }, [signedIn, sharing, run])
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (to?: string) => {
     await stopReminders().catch(() => {})
     await call("POST", "auth/out").catch(() => {})
     await eraseAll()
-    location.replace("/")
+    if (!to) return location.replace("/")
+    history.replaceState(null, "", to)
+    location.reload()
   }, [])
   const choose = async (push: "records" | "none") => {
     const user = choice!
@@ -157,24 +169,25 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     await enter(user, push)
     await run()
   }
-  const value = useMemo(() => ({ ready, push, account, again, offline, waiting, run, signOut }), [ready, push, account, again, offline, waiting, run, signOut])
+  const value = useMemo(() => ({ ready, push, account, again, offline, waiting, run, signOut, notice, other }), [ready, push, account, again, offline, waiting, run, signOut, notice, other])
   return (
     <Context.Provider value={value}>
       {children}
-      {choice && <Both name={choice.name} choose={choose} />}
+      {choice && <Both name={choice.name} choose={choose} later={() => { setChoice(null); call("POST", "auth/out").catch(() => {}) }} />}
     </Context.Provider>
   )
 }
 
-function Both({ name, choose }: { name: string; choose: (push: "records" | "none") => void }) {
+function Both({ name, choose, later }: { name: string; choose: (push: "records" | "none") => void; later: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => ref.current?.showModal(), [])
   return (
-    <dialog ref={ref} onCancel={(e) => e.preventDefault()}>
+    <dialog ref={ref} onCancel={later}>
       <h2 style={{ marginTop: 0 }}>{t("Hello {0}. This phone and your account both have entries", [name])}</h2>
       <p>{t("Add this phone’s entries to your account, or use only what is in your account?")}</p>
       <button className="go" onClick={() => choose("records")}>{t("Add them together")}</button>
-      <button className="go calm" onClick={() => choose("none")}>{t("Use my account, remove this phone’s entries")}</button>
+      <button className="go calm" onClick={() => choose("none")}>{t("Use only my account. Remove the entries, goals and groups on this phone")}</button>
+      <button className="plainbtn" onClick={later}>{t("Not now")}</button>
     </dialog>
   )
 }

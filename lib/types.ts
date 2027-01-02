@@ -12,6 +12,8 @@ export interface Entry {
   goalId?: string
   /** Set on entries derived from a group; these are never saved. */
   groupId?: string
+  /** What an earlier month left over. The amount is worked out again from that month, with the rules it had. See carried(). */
+  then?: { from: string; payday: number; income: number; save: number; aside: number }
   at: number
 }
 
@@ -28,6 +30,8 @@ export interface Bill {
   from: string
   /** Last due date, for loans. */
   until?: string
+  /** Stopped by the owner. Kept so that what was already paid stays counted. */
+  ended?: boolean
 }
 
 export interface Goal {
@@ -98,8 +102,8 @@ export interface Group {
   budgets?: { item: string; amount: number }[]
   closed?: boolean
   at: number
-  /** Set while the group is online. On this phone the owner is still ME; `pid` is their id online. */
-  shared?: { pid: string; role: "manager" | "member"; members: { pid: string; role: "manager" | "member" | "waiting"; name: string | null }[]; invite?: string | null; approve?: boolean }
+  /** Set while the group is online. On this phone the owner is still ME; `pid` is their id online, `was` the group as last seen there. */
+  shared?: { pid: string; role: "manager" | "member"; members: { pid: string; role: "manager" | "member" | "waiting"; name: string | null }[]; invite?: string | null; approve?: boolean; was?: Group }
 }
 
 /** One line of a group's ledger. */
@@ -122,6 +126,8 @@ export interface Line {
   /** Shared groups: version online, and whether I added it. */
   v?: number
   mine?: boolean
+  /** Added by this phone for a monthly bill, and not touched since. */
+  auto?: boolean
 }
 
 export interface Data {

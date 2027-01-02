@@ -2,7 +2,7 @@
 
 import { t } from "@/lib/i18n"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { inr, inr0, rollover, todayStr } from "@/lib/galla"
+import { carried, inr, inr0, rollover, todayStr } from "@/lib/galla"
 import { dueRepeats, myEntries } from "@/lib/groups"
 import { channel, load, replaceAll, ROWS, write, type Change } from "@/lib/store"
 import type { Data, Entry, Settings } from "@/lib/types"
@@ -64,7 +64,7 @@ const back = () => {
 
 export function GallaProvider({ children, welcome, splash }: { children: (toast: ReactNode) => ReactNode; welcome: (done: (d: Data) => Promise<boolean>) => ReactNode; splash: (error: boolean) => ReactNode }) {
   const [raw, setData] = useState<Data | null | undefined>()
-  const data = useMemo(() => raw && { ...raw, entries: [...raw.entries, ...myEntries(raw.groups, raw.lines)] }, [raw])
+  const data = useMemo(() => raw && { ...raw, entries: carried([...raw.entries, ...myEntries(raw.groups, raw.lines)]) }, [raw])
   const [error, setError] = useState(false)
   const [today, setToday] = useState(todayStr)
   const [toast, setToast] = useState<Toast | null>(null)

@@ -42,10 +42,24 @@ function home(e: Entry, payday: number) {
   return e.kind === "in" && e.cat === "Salary" && c.left <= 7 && c.start !== e.date ? c.next : c.start
 }
 
+/** A yearly bill saved up evenly: from the payment before it, or the day it was added, until it is due. */
+export function yearlyShare(b: Bill, payday: number, start: string) {
+  const due = dueDates(b, start, addDays(start, 366))[0]
+  if (!due || b.from > cycle(start, payday).end) return { each: 0, soFar: 0, due: null }
+  const last = dueDates(b, b.from, addDays(start, -1)).pop()
+  let n = 0, k = 0
+  for (let c = last ? cycle(last, payday).next : cycle(b.from, payday).start; c <= due; c = cycle(c, payday).next) {
+    n++
+    if (c <= start) k++
+  }
+  const each = Math.round(b.amount / Math.max(1, n))
+  return { each, soFar: each * k, due }
+}
+
 function setAside(d: Data, start: string, end: string) {
   const monthly = d.bills.filter((b) => b.every === "month").flatMap((bill) => dueDates(bill, start, end).map((date) => ({ bill, date })))
-  const yearly = d.bills.filter((b) => b.every === "year" && b.from <= end && (!b.until || b.until >= start))
-  return { monthly, yearly: sum(yearly.map((b) => Math.round(b.amount / 12))) }
+  const yearly = d.bills.filter((b) => b.every === "year").map((bill) => ({ bill, ...yearlyShare(bill, d.settings.payday, start) }))
+  return { monthly, yearly: sum(yearly.map((y) => y.each)), years: yearly }
 }
 
 export function summary(d: Data, today: string) {
@@ -54,7 +68,7 @@ export function summary(d: Data, today: string) {
   const mine = d.entries.filter((e) => e.date <= today && home(e, s.payday) === c.start)
   const total = (f: (e: Entry) => boolean) => sum(mine.filter(f).map((e) => e.amount))
   const salary = total((e) => e.kind === "in" && e.cat === "Salary")
-  const { monthly, yearly } = setAside(d, c.start, c.end)
+  const { monthly, yearly, years } = setAside(d, c.start, c.end)
   const bills = sum(monthly.map((x) => x.bill.amount))
   const saved = total((e) => e.kind === "save")
   const savings = Math.max(s.save, saved)
@@ -63,10 +77,14 @@ export function summary(d: Data, today: string) {
   const pool = (salary || (s.counted === c.start ? 0 : s.income)) + total((e) => (e.kind === "in" && e.cat !== "Salary") || e.kind === "adjust") - bills - yearly - savings
   const left = pool - spent
   const perDay = Math.floor((left + spentToday) / c.left)
-  const upcoming = monthly.filter((x) => x.date > today).sort((a, b) => a.date.localeCompare(b.date))
+  const ahead = monthly.filter((x) => x.date > today)
+  const soon = years.filter((y) => y.due && y.due > today && y.due <= c.end).map((y) => ({ bill: y.bill, date: y.due! }))
   return {
-    cycle: c, left, perDay, safe: perDay - spentToday, spent, spentToday, bills, yearly, savings, saved, upcoming,
-    upcomingTotal: sum(upcoming.map((x) => x.bill.amount)),
+    cycle: c, left, perDay, safe: perDay - spentToday, spent, spentToday, bills, yearly, savings, saved,
+    upcoming: [...ahead, ...soon].sort((a, b) => a.date.localeCompare(b.date)),
+    upcomingTotal: sum(ahead.map((x) => x.bill.amount)),
+    /** In the bank, but not for this month: yearly bills saved so far, and a salary that came early. */
+    kept: sum(years.filter((y) => y.due && y.due > today).map((y) => y.soFar)) + sum(d.entries.filter((e) => e.date <= today && e.kind === "in" && e.cat === "Salary" && home(e, s.payday) === c.next).map((e) => e.amount)),
     salaryIn: salary > 0,
     /** Share of this cycle's spending money still there, 0-1. */
     level: pool > 0 ? Math.max(0, Math.min(1, left / pool)) : 0,
@@ -134,20 +152,38 @@ export function rollover(d: Data, today: string): { settings: Settings; entry?: 
   const settings: Settings = { ...s, cycle: c.start }
   if (s.next && s.next.from <= c.start) Object.assign(settings, { income: s.next.income, save: s.next.save, next: undefined })
   if (cycle(s.cycle, s.payday).next !== c.start) return { settings: { ...settings, ask: true } }
-  const left = summary(d, addDays(c.start, -1)).left
-  return { settings, entry: left ? adjust(c.start, left, left > 0 ? "Left from last month" : "Overspent last month") : undefined }
+  const old = summary(d, addDays(c.start, -1))
+  // One id for the month, so that two phones or two tabs write the same entry and not two.
+  return { settings, entry: { ...adjust(c.start, old.left, LEFT[old.left < 0 ? 1 : 0]), id: `carry-${c.start}`, then: { from: s.cycle, payday: s.payday, income: s.counted === s.cycle ? 0 : s.income, save: s.save, aside: old.bills + old.yearly } } }
 }
+const LEFT = ["Left from last month", "Overspent last month"]
+
+/** Works out again what each month left over, so a forgotten, changed or deleted entry from before still counts. */
+export function carried(entries: Entry[]): Entry[] {
+  const out = new Map(entries.map((e) => [e.id, e]))
+  for (const e of entries.filter((x) => x.then).sort((a, b) => a.date.localeCompare(b.date))) {
+    const { from, payday, income, save, aside } = e.then!
+    const mine = [...out.values()].filter((x) => x.id !== e.id && x.date < e.date && home(x, payday) === from)
+    const total = (f: (x: Entry) => boolean) => sum(mine.filter(f).map((x) => x.amount))
+    const amount = (total((x) => x.kind === "in" && x.cat === "Salary") || income) + total((x) => (x.kind === "in" && x.cat !== "Salary") || x.kind === "adjust") - total((x) => x.kind === "out") - Math.max(save, total((x) => x.kind === "save")) - aside
+    out.set(e.id, { ...e, amount, cat: LEFT[amount < 0 ? 1 : 0] })
+  }
+  return [...out.values()]
+}
+
+/** The last day this month a monthly bill was already counted as paid, if any. */
+export const paidOn = (b: Bill, payday: number, today: string) => (b.every === "month" ? dueDates(b, cycle(today, payday).start, today).pop() : undefined)
 
 /** Changes that make Galla agree with the money the user really has, excluding savings. */
 export function catchUp(d: Data, today: string, actual: number): { entries: Entry[]; settings: Partial<Settings> } {
   let s = summary(d, today)
-  let diff = actual - s.left - s.upcomingTotal
+  let diff = actual - s.left - s.upcomingTotal - s.kept
   // Far less than expected with no salary entered means it has not come yet, not that it was spent.
   const unpaid = !s.salaryIn && d.settings.counted !== s.cycle.start && (d.settings.ask || (diff < 0 && -diff >= d.settings.income / 2))
   const settings: Partial<Settings> = { ask: false, ...(unpaid && { counted: s.cycle.start }) }
   if (unpaid) {
     s = summary({ ...d, settings: { ...d.settings, ...settings } }, today)
-    diff = actual - s.left - s.upcomingTotal
+    diff = actual - s.left - s.upcomingTotal - s.kept
   }
   if (!diff) return { entries: [], settings }
   if (diff > 0 || d.settings.ask || unpaid) return { entries: [adjust(today, diff, "Correction")], settings }
@@ -176,6 +212,11 @@ export function inr(paise: number) {
 /** Whole rupees, for big numbers and estimates. */
 export const inr0 = (paise: number) => inr(Math.trunc(paise / 100) * 100)
 
+/** Keeps what someone types a number: digits, commas, and one point with two places. */
+export const typed = (text: string) => {
+  const [a, ...b] = text.replace(/[^\d.,]/g, "").split(".")
+  return (b.length ? `${a}.${b.join("").replace(/,/g, "").slice(0, 2)}` : a).slice(0, 12)
+}
 export function toPaise(text: string) {
   const v = Number(text.replace(/[,\s₹]/g, ""))
   return Number.isFinite(v) && v > 0 ? Math.round(v * 100) : 0

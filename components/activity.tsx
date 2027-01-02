@@ -35,10 +35,11 @@ export function Activity() {
   )
   const top = Math.max(1, ...totals.map(([, v]) => v))
   const picked = totals.find(([d]) => d === day) ?? totals[totals.length - 1]
-  const q = find.trim().toLowerCase()
+  const typedIn = find.trim().toLowerCase()
+  const q = /^₹?[\d,.]+$/.test(typedIn) ? typedIn.replace(/[₹,]/g, "") : typedIn // 1,250 and ₹1250 are the same
   const goal = (e: Entry) => data.goals.find((g) => g.id === e.goalId)?.name ?? ""
   const rows = data.entries
-    .filter((e) => !q || `${e.cat} ${t(e.cat)} ${e.note ?? ""} ${goal(e)} ${e.amount / 100}`.toLowerCase().includes(q))
+    .filter((e) => e.amount !== 0 && (!q || `${e.cat} ${t(e.cat)} ${e.note ?? ""} ${goal(e)}`.toLowerCase().includes(q) || String(Math.abs(e.amount) / 100).startsWith(q)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at)
   const shown = rows.slice(0, max)
   const dates = [...new Set(shown.map((e) => e.date))]

@@ -1,4 +1,5 @@
 import { convertOld } from "./backup"
+import { newId } from "./galla"
 import type { Bill, Data, Entry, Goal, Group, Line, Settings } from "./types"
 
 const STORES = ["entries", "bills", "goals", "groups", "lines", "kv", "outbox"] as const
@@ -123,11 +124,24 @@ export async function adopt(account: Account, push: "all" | "records" | "none") 
   channel?.postMessage("changed")
 }
 
+/** Groups in a backup that were online. Those still online stay as they are; any other comes back as a group of this phone. */
+function offline(d: Data, online: Set<string>): Data {
+  const ids = new Map(d.groups.filter((g) => g.shared && !online.has(g.id)).map((g) => [g.id, newId()]))
+  return {
+    ...d,
+    groups: d.groups.filter((g) => !online.has(g.id)).map(({ shared: _, ...g }) => ({ ...g, id: ids.get(g.id) ?? g.id })),
+    lines: d.lines.filter((l) => !online.has(l.gid)).map(({ v: _, mine: __, ...l }) => (ids.has(l.gid) ? { ...l, id: newId(), gid: ids.get(l.gid)! } : l)),
+    // What was kept when such a group went away is in the group again.
+    entries: d.entries.filter((e) => !(e.id.startsWith("kept-") && d.lines.some((l) => `kept-${l.id}` === e.id))),
+  }
+}
+
 /** Replaces everything except groups that are online. */
-export async function replaceAll(d: Data) {
+export async function replaceAll(all: Data) {
   const tx = (await open()).transaction(STORES, "readwrite")
   const signedIn = await done(tx.objectStore("kv").getKey("account"))
   const online = new Set(((await done(tx.objectStore("groups").getAll())) as Group[]).filter((g) => g.shared).map((g) => g.id))
+  const d = offline(all, online)
   const box = tx.objectStore("outbox")
   for (const s of ROWS) {
     for (const r of (await done(tx.objectStore(s).getAll())) as (Group & Line)[]) {

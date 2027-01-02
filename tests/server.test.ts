@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { api } from "../server/api"
+import { emptyTrash } from "../server/groups"
 import type { Env } from "../server/types"
 import type { Group, Line } from "../lib/types"
 import { fakeD1 } from "./d1"
@@ -253,10 +254,51 @@ describe("people in a group", () => {
     expect(await seen(mama)).toMatchObject({ role: "manager", lines: [{ data: { by: "dev" } }] })
     expect((await call((await signIn("1", "Devashish")).cookie, "POST", "sync", {})).body).toMatchObject({ mine: [], groups: [] })
   })
-  it("disappears when the last person leaves", async () => {
+  it("goes when the last person leaves, and can be brought back", async () => {
     const { cookie } = await signIn("9", "Solo")
-    await call(cookie, "POST", "groups", { group: puja(), lines: [], pid: "dev" })
+    await call(cookie, "POST", "groups", { group: puja(), lines: [line("dev", 5)], pid: "dev" })
     await set(cookie, "dev", "remove")
-    expect((await call(cookie, "POST", "groups", { group: puja(), lines: [], pid: "dev" })).status).toBe(200)
+    expect((await call(cookie, "POST", "sync", {})).body.groups).toEqual([])
+    expect((await call(cookie, "POST", "trash/puja")).status).toBe(200)
+    expect((await seen(cookie)).lines).toHaveLength(1)
   })
+})
+
+describe("a deleted group", () => {
+  it("closes for everyone, and only its managers can bring it back, with everything in it", async () => {
+    const { dev, mama, stranger, invite } = await family(puja(), [line("dev", 100)])
+    expect((await call(mama, "DELETE", "groups/puja")).status).toBe(403)
+    await call(dev, "DELETE", "groups/puja")
+    for (const who of [dev, mama]) expect((await call(who, "POST", "sync", {})).body.groups).toEqual([])
+    expect((await call(stranger, "GET", `join/${invite}`)).status).toBe(404)
+    expect((await call(mama, "GET", "trash")).body).toEqual({ trash: [] })
+    for (const who of [mama, stranger]) expect((await call(who, "POST", "trash/puja")).status).toBe(404)
+    expect((await call(dev, "GET", "trash")).body.trash).toMatchObject([{ gid: "puja", name: "Durga Puja" }])
+    expect((await call(dev, "POST", "trash/puja")).status).toBe(200)
+    expect(await seen(mama)).toMatchObject({ role: "member", pid: "mama", lines: [{ data: { amount: 100 * R } }] })
+    expect((await call(dev, "GET", "trash")).body).toEqual({ trash: [] })
+  })
+  it("is gone for good after 30 days", async () => {
+    const { dev } = await family(puja(), [line("dev", 100)])
+    await call(dev, "DELETE", "groups/puja")
+    const count = async () => (await env.DB!.prepare("SELECT (SELECT COUNT(*) FROM lines) + (SELECT COUNT(*) FROM groups) + (SELECT COUNT(*) FROM history) + (SELECT COUNT(*) FROM trash) AS n").first<{ n: number }>())!.n
+    await emptyTrash(env.DB!, Date.now() + 29 * 864e5)
+    expect(await count()).toBeGreaterThan(3)
+    await emptyTrash(env.DB!, Date.now() + 31 * 864e5)
+    expect(await count()).toBe(0)
+  })
+  it("keeps nothing that points to a deleted account", async () => {
+    const { dev, mama } = await family(puja(), [line("dev", 100)])
+    await call(dev, "DELETE", "groups/puja")
+    await call(dev, "DELETE", "me")
+    expect((await call(mama, "GET", "trash")).body.trash).toHaveLength(1)
+    await call(mama, "DELETE", "me")
+    expect((await env.DB!.prepare("SELECT * FROM groups").all()).results).toEqual([])
+  })
+})
+it("gives the group a new link when someone is removed, so the old one does not let them back in", async () => {
+  const { dev, mama, invite } = await family()
+  await call(dev, "POST", "groups/puja/members", { pid: "mama", to: "remove" })
+  expect((await call(mama, "POST", `join/${invite}`, { pid: "mama" })).status).toBe(404)
+  expect((await seen(dev)).invite).toMatch(/^[\w-]{20,}$/)
 })

@@ -4,6 +4,7 @@ import { t } from "@/lib/i18n"
 import { useEffect, useRef, useState } from "react"
 import { catchUp, cycle, inr, todayStr, toPaise } from "@/lib/galla"
 import { DEFAULT_CATS } from "@/lib/backup"
+import { myEntries, owedToMe } from "@/lib/groups"
 import { importOld } from "@/lib/store"
 import type { Data } from "@/lib/types"
 import { WALL, paintWall } from "@/lib/wall"
@@ -18,6 +19,7 @@ export function Setup() {
   const { data, save, go } = useGalla()
   return (
     <Welcome
+      joined={data}
       done={async (d) => {
         const ok = await save({ put: [...d.entries.map((e) => ["entries", e] as ["entries", typeof e]), ...d.goals.map((g) => ["goals", g] as ["goals", typeof g])] }, { ...d.settings, cats: data.settings.cats, unset: undefined })
         if (ok) go("home")
@@ -27,8 +29,9 @@ export function Setup() {
   )
 }
 
-export function Welcome({ done }: { done: (d: Data) => Promise<boolean> }) {
-  const { ready, account } = useAccount()
+/** `joined`: the groups of someone who came by an invite, so money already given there is not taken off again. */
+export function Welcome({ done, joined }: { done: (d: Data) => Promise<boolean>; joined?: Pick<Data, "groups" | "lines"> }) {
+  const { ready, account, notice } = useAccount()
   const form = useRef<HTMLFormElement>(null)
   const [step, setStep] = useState(0)
   useEffect(() => void form.current?.scrollTo(0, 0), [step])
@@ -47,8 +50,9 @@ export function Welcome({ done }: { done: (d: Data) => Promise<boolean> }) {
       ...old, bills: [], groups: [], lines: [],
       settings: { payday, income: toPaise(income), save: 0, wall, cats: DEFAULT_CATS, hide: false, cycle: cycle(today, payday).start, ask: true },
     }
-    const start = catchUp(d, today, toPaise(have))
-    const before = d.entries.reduce((a, e) => a + (e.date >= d.settings.cycle && e.kind === "out" ? e.amount : 0), 0)
+    const shared = joined ? myEntries(joined.groups, joined.lines) : []
+    const start = catchUp({ ...d, entries: [...d.entries, ...shared] }, today, toPaise(have) + (joined ? owedToMe(joined.groups, joined.lines) : 0))
+    const before = [...d.entries, ...shared].reduce((a, e) => a + (e.date >= d.settings.cycle && e.kind === "out" ? e.amount : 0), 0)
     d.entries = [...d.entries, ...start.entries.map((e) => ({ ...e, cat: "Starting amount", note: before ? t("What you have, plus {0} you spent earlier this month", [inr(before)]) : undefined }))]
     d.settings = { ...d.settings, ...start.settings }
     if (!(await done(d))) {
@@ -96,6 +100,7 @@ export function Welcome({ done }: { done: (d: Data) => Promise<boolean> }) {
       {step > 0 && <div style={{ height: 24, flex: "none" }} />}
       <div className="foot">
       <button className="go" disabled={busy || (step === 2 && have === "")}>{step === 2 ? t("Show my daily number") : t("Next")}</button>
+      {step === 0 && notice && <p role="alert" style={{ marginTop: 8 }}><b>{t(notice)}</b></p>}
       {step === 0 && ready && !account && <button type="button" className="plainbtn" onClick={() => signIn("/")}>{t("I already have an account")}</button>}
       {step > 0 && <button type="button" className="plainbtn" onClick={() => setStep(step - 1)}>{t("Back")}</button>}
       </div>

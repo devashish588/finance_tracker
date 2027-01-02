@@ -17,6 +17,11 @@ export function AccountCard() {
   const { ready, account, again, offline, run, signOut } = useAccount()
   const { say, go } = useGalla()
   const [ask, setAsk] = useState<"out" | "lose" | "delete" | null>(null)
+  const [gone, setGone] = useState<{ gid: string; at: number; name: string }[]>([])
+  const signedIn = !!account && !again
+  useEffect(() => {
+    if (signedIn) call<{ trash: typeof gone }>("GET", "trash").then((r) => setGone(r.trash), () => {})
+  }, [signedIn])
   if (!ready) return null
   if (!account)
     return (
@@ -35,12 +40,18 @@ export function AccountCard() {
   return (
     <>
       <h2>{t("Account")}</h2>
-      <p>{account.user.name}<br /><small className="soft">{again ? t("Your sign-in has run out. Nothing is lost.") : offline ? t("No connection. Changes will go later.") : account.synced ? t("Up to date at {0}", [new Date(account.synced).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" })]) : t("Updating")}</small></p>
+      <p>{account.user.name}<br /><small className="soft">{again ? t("Your sign-in has run out. Nothing is lost.") : offline ? t("Not updated yet. Galla keeps trying, nothing is lost.") : account.synced ? t("Up to date at {0}", [new Date(account.synced).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" })]) : t("Updating")}</small></p>
       {again ? <button className="go" onClick={() => signIn("/#you")}>{t("Sign in again")}</button> : <button className="go calm" onClick={() => run()}>{t("Update now")}</button>}
       <button className="go calm" onClick={leave}>{t("Sign out")}</button>
       <div className="row"><button className="soft" onClick={() => go("privacy")}>{t("What Galla keeps about you")}</button><button className="bad" onClick={() => setAsk("delete")}>{t("Delete account")}</button></div>
-      {ask === "out" && <Ask text={t("Sign out and remove your data from this phone? It stays in your account.")} yes={t("Sign out")} onYes={signOut} onNo={() => setAsk(null)} />}
-      {ask === "lose" && <Ask text={t("Some changes have not reached your account yet. Signing out now loses them.")} yes={t("Sign out and lose them")} risk onYes={signOut} onNo={() => setAsk(null)} />}
+      {gone.length > 0 && (
+        <>
+          <h2>{t("Deleted groups")}</h2>
+          <ul className="list">{gone.map((g) => <li className="item" key={g.gid}><span>{g.name}<small>{t("Deleted on {0}. Kept for 30 days", [new Date(g.at).toLocaleDateString(locale(), { day: "numeric", month: "short" })])}</small></span><button className="pill" onClick={async () => { try { await call("POST", `trash/${g.gid}`); setGone(gone.filter((x) => x !== g)); await run(true); say(t("{0} is back", [g.name])) } catch (e) { say(problemText(e)) } }}>{t("Bring back")}</button></li>)}</ul>
+        </>
+      )}
+      {ask === "out" && <Ask text={t("Sign out and remove your data from this phone? It stays in your account.")} yes={t("Sign out")} onYes={() => signOut()} onNo={() => setAsk(null)} />}
+      {ask === "lose" && <Ask text={t("Some changes have not reached your account yet. Signing out now loses them.")} yes={t("Sign out and lose them")} risk onYes={() => signOut()} onNo={() => setAsk(null)} />}
       {ask === "delete" && (
         <Ask text={t("Delete your account and everything of yours? In shared groups your name and entries stay, so the sums stay right. This cannot be undone.")} yes={t("Delete my account")} risk onNo={() => setAsk(null)}
           onYes={async () => {
@@ -59,7 +70,9 @@ export function AccountCard() {
 
 /** The page behind an invite link. */
 export function Join({ token }: { token: string }) {
-  const { ready, account, again, run } = useAccount()
+  const { ready, account, again, run, notice, other, signOut } = useAccount()
+  const [unsent, setUnsent] = useState(false)
+  useEffect(() => { if (other) snapshot().then((s) => setUnsent(s.outbox.length > 0), () => {}) }, [other])
   const [look, setLook] = useState<{ id: string; name: string; type: Group["type"]; approve: boolean; joined: string | null; free: Person[] } | null>(null)
   const [problem, setProblem] = useState("")
   const [pid, setPid] = useState("")
@@ -96,7 +109,12 @@ export function Join({ token }: { token: string }) {
     <form className="app hello" onSubmit={join}>
       <div className="row" style={{ alignItems: "flex-start" }}><img className="clay" src="/pot.webp" alt="" width="128" height="128" /><div style={{ color: "var(--ink)" }} className="langbox"><LanguageSwitch /></div></div>
       <h1 style={{ marginTop: 16 }}>{look ? t("Join {0}", [look.name]) : t("You are invited to a group")}</h1>
-      {!signedIn ? (
+      {other ? (
+        <>
+          <p style={{ marginTop: 8 }}>{t("This phone belongs to {0}’s account.", [other])} {unsent ? t("It still has changes that were not sent. {0} has to sign in on it once more first.", [other]) : t("Signing {0} out takes their data off this phone. It stays in their account.", [other])}</p>
+          {!unsent && <button type="button" className="go" onClick={() => signOut(`/#join-${token}`)}>{t("Sign {0} out and go on", [other])}</button>}
+        </>
+      ) : !signedIn ? (
         <>
           <p style={{ marginTop: 8 }}>{t("Sign in so the others know who is adding what. Your own money stays private.")}</p>
           <button type="button" className="go" disabled={!ready} onClick={() => signIn(`/#join-${token}`)}>{t("Sign in with Google")}</button>
@@ -113,7 +131,7 @@ export function Join({ token }: { token: string }) {
           <button className="go" disabled={busy || !pid || (pid === "new" && !name.trim())}>{t("Join")}</button>
         </>
       ) : !problem && <p style={{ marginTop: 8 }}>{t("Opening")}</p>}
-      {problem && <p role="alert" style={{ marginTop: 12 }}><b>{problem}</b></p>}
+      {(problem || (!signedIn && !other && notice)) && <p role="alert" style={{ marginTop: 12 }}><b>{problem || t(notice)}</b></p>}
       <button type="button" style={{ marginTop: 6, fontWeight: 600 }} onClick={() => (location.hash = "")}>{t("Not now")}</button>
     </form>
   )
@@ -169,7 +187,6 @@ export function Sharing({ g }: { g: Group }) {
   const invite = (x: object) => act(() => call("POST", `groups/${g.id}/invite`, { on: true, approve: !!s.approve, ...x }))
   return (
     <>
-      <h2>{t("Invite link")}</h2>
       {link ? (
         <>
           <button className="go" onClick={send}>{t("Send the link")}</button>
@@ -251,6 +268,7 @@ export function History({ gid }: { gid: string }) {
       case "asked to join": return t("{0} asked to join as {1}", [h.who, person(h.after)])
       case "approved": return t("{0} let {1} in", [h.who, person(h.after)])
       case "removed": return t("{0} removed the access of {1}", [h.who, person(h.after)])
+      case "restored": return t("{0} brought the group back", [h.who])
       case "made manager": return t("{0} made {1} a manager", [h.who, person(h.after)])
       case "made member": return t("{0} made {1} a member", [h.who, person(h.after)])
       default: return t("{0} left", [h.who])

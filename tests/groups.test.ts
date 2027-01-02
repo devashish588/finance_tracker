@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { dueRepeats, ledger, myEntries, owedToMe, shares } from "../lib/groups"
+import { dueRepeats, ledger, myEntries, owedToMe, setLeft, shares } from "../lib/groups"
 import { FUND, ME, type Group, type Line } from "../lib/types"
 
 const R = 100
@@ -97,4 +97,12 @@ describe("repeating bills", () => {
     expect(dueRepeats(r.group, "2027-03-05")).toBe(null)
   })
   it("stops in a closed group", () => expect(dueRepeats({ ...g, closed: true }, "2027-03-05")).toBe(null))
+})
+it("stops charging someone who has left, and stops a bill they were paying", () => {
+  const r = (id: string, by: string) => ({ id, what: id, amount: 300, by, split: { me: 1, ram: 1, anu: 1 }, day: 1, next: "2027-02" })
+  const g = group({ type: "flat", repeats: [r("rent", ME), r("wifi", "anu")] })
+  const after = { ...g, ...setLeft(g, "anu", true) }
+  expect(after.repeats.map((x) => [x.id, x.split])).toEqual([["rent", { me: 1, ram: 1 }]])
+  expect(after.people.find((p) => p.id === "anu")!.left).toBe(true)
+  expect({ ...after, ...setLeft(after, "anu", false) }.people.find((p) => p.id === "anu")!.left).toBeUndefined()
 })

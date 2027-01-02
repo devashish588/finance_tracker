@@ -2,10 +2,10 @@
 
 import { t } from "@/lib/i18n"
 import { useEffect, useRef, useState } from "react"
-import { newId, toPaise } from "@/lib/galla"
+import { newId, toPaise, todayStr } from "@/lib/galla"
 import type { Goal } from "@/lib/types"
 import { useGalla } from "./state"
-import { Ask, PotArt, reduced, Rupees } from "./ui"
+import { Ask, PotArt, reduced, Rupees, useOnce } from "./ui"
 
 const SHARDS: [string, number, number][] = [
   ["0 0,48% 0,52% 48%,0 34%", -70, -50], ["48% 0,100% 0,100% 30%,52% 48%", 74, -58], ["0 34%,52% 48%,30% 74%,0 70%", -96, 8], ["100% 30%,100% 72%,66% 66%,52% 48%", 98, 0],
@@ -40,6 +40,7 @@ function GoalRow({ g }: { g: Goal }) {
   const { data, save, money, edit, say, pot } = useGalla()
   const box = useRef<HTMLDivElement>(null)
   const [ask, setAsk] = useState(false)
+  const [open, setOpen] = useState(false)
   const mine = data.entries.filter((e) => e.goalId === g.id)
   const saved = g.start + mine.reduce((a, e) => a + e.amount, 0)
   const full = saved >= g.target
@@ -53,13 +54,17 @@ function GoalRow({ g }: { g: Goal }) {
       clearInterval(wait)
       setClay(pot.current.picture(level))
     }
+    if (!pot.current) dispatchEvent(new Event("galla-pot"))
     const wait = setInterval(ask, 150)
     ask()
     return () => clearInterval(wait)
   }, [pot, level])
-  const crack = () => {
+  const crack = (back: boolean) => {
+    setOpen(false)
     if (!reduced()) smash(box.current!)
-    save({ put: [["goals", { ...g, done: true }]] })
+    const e = { id: newId(), date: todayStr(), kind: "in" as const, amount: saved, cat: "Other", note: g.name, at: Date.now() }
+    save({ put: [["goals", { ...g, done: true }], ...(back ? [["entries", e] as ["entries", typeof e]] : [])] })
+    say(back ? t("{0} is back in your spending", [money(saved)]) : t("Enjoy it. Do not add it as spending, it was saved already"), () => save({ put: [["goals", g]], del: back ? [["entries", e.id]] : [] }))
   }
   const remove = async () => {
     setAsk(false)
@@ -73,10 +78,11 @@ function GoalRow({ g }: { g: Goal }) {
       <div>
         <b>{g.name}</b>
         <div className="num" style={{ fontSize: 26, fontWeight: 750 }}>{money(saved)}</div>
-        <small className="soft">{g.done ? t("Yours to spend. Enjoy it") : full ? t("Full. You did it") : t("of {0}, {1} to go", [money(g.target), money(g.target - saved)])}</small>
-        {!g.done && <button className={`go${full ? "" : " calm"}`} style={{ marginTop: 8 }} onClick={() => (full ? crack() : edit({ kind: "save", goalId: g.id }))}>{full ? t("Break the pot") : t("Put money in")}</button>}
+        <small className="soft">{g.done ? t("Done") : full ? t("Full. You did it") : t("of {0}, {1} to go", [money(g.target), money(g.target - saved)])}</small>
+        {!g.done && <button className={`go${full ? "" : " calm"}`} style={{ marginTop: 8 }} onClick={() => (full ? setOpen(true) : edit({ kind: "save", goalId: g.id }))}>{full ? t("Break the pot") : t("Put money in")}</button>}
         <button className="soft" style={{ width: "100%" }} onClick={() => setAsk(true)}>{t("Delete")}</button>
       </div>
+      {open && <Ask text={t("What happens with the {0}?", [money(saved)])} yes={t("I bought {0}", [g.name])} onYes={() => crack(false)} also={{ text: t("Put it back in my spending"), run: () => crack(true) }} onNo={() => setOpen(false)} />}
       {ask && <Ask text={t("Delete “{0}” and its {1} saving entries?", [g.name, mine.length])} yes={t("Delete goal")} risk onYes={remove} onNo={() => setAsk(false)} />}
     </li>
   )
@@ -88,14 +94,14 @@ export function Goals() {
   const [name, setName] = useState("")
   const [target, setTarget] = useState("")
   const [have, setHave] = useState("")
-  const add = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const once = useOnce()
+  const add = once(async () => {
     if (!(await save({ put: [["goals", { id: newId(), name: name.trim(), target: toPaise(target), start: toPaise(have) }]] }))) return
     setOpen(false)
     setName("")
     setTarget("")
     setHave("")
-  }
+  })
   return (
     <main className="view plain">
       <h1>{t("Goals")}</h1>
