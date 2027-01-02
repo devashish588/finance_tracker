@@ -45,7 +45,7 @@ export function Reminders() {
               <select value={now.nudge} disabled={busy} onChange={(e) => pick({ nudge: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hour(h)}</option>)}</select>
             </label>
           )}
-          {on && <button className="go calm" disabled={busy} onClick={() => act(async () => { await tryReminder(); say(t("Sent. It should show in a few seconds")) })}>{t("Send me one now")}</button>}
+          {on && <button className="go calm" disabled={busy} onClick={() => act(async () => { await tryReminder(push); say(t("Sent. It should show in a few seconds")) })}>{t("Send me one now")}</button>}
           <p className="soft" style={{ marginTop: 8 }}><small>{t("Only for this phone.")}</small></p>
         </>
       )}

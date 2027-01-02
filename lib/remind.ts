@@ -42,7 +42,7 @@ async function tell(push: string, w: Wishes, force: boolean) {
   const sub = (await subscribe(push)).toJSON()
   const body = { sub: { endpoint: sub.endpoint, keys: sub.keys }, lang: currentLang(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...w }
   const sent = JSON.stringify(body), old = saved()
-  if (!force && old.sent === sent && Date.now() - (old.at ?? 0) < 7 * 864e5) return
+  if (!force && old.sent === sent && Date.now() - (old.at ?? 0) < 864e5) return
   await call("POST", "push", body)
   localStorage.setItem(KEY, JSON.stringify({ wishes: w, sent, at: Date.now() }))
 }
@@ -70,7 +70,8 @@ export async function stopReminders() {
   await call("DELETE", "push", { endpoint: sub.endpoint }).catch(() => {})
   await sub.unsubscribe().catch(() => {}) // without this address nothing can arrive, even if the server was not reached
 }
-export async function tryReminder() {
+export async function tryReminder(push: string) {
+  await tell(push, wishes(), true) // the server may have dropped this phone: put it back first
   const sub = await (await worker()).pushManager.getSubscription()
   await call("POST", "push/try", { endpoint: sub?.endpoint })
 }

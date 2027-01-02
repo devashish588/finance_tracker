@@ -305,3 +305,29 @@ describe("two managers", () => {
     expect((await dev.sync())!.clashed).toBe(0)
   })
 })
+
+describe("putting a group online", () => {
+  it("has its link at once, even when the signal goes right after", async () => {
+    const dev = await start("1", "Devashish", { groups: [puja], lines: [line("a", "me", { split: { me: 1 } })] })
+    let calls = 0
+    const flaky = (async (m: string, path: string, body?: unknown) => { if (calls++) throw new dev.Problem(0, "offline"); return dev.ask(m, path, body) }) as typeof dev.ask
+    await dev.shareGroup(puja, (await dev.snapshot()).lines, dev.user, flaky)
+    const { invite } = (await dev.group()).g!.shared!
+    expect(invite).toMatch(/^[\w-]{20,}$/)
+    const mama = await start("2", "Mama")
+    await mama.ask("POST", `join/${invite}`, { pid: "mama" })
+    await mama.sync()
+    expect((await mama.group()).lines).toHaveLength(1)
+    await dev.sync()
+    expect((await dev.group()).g!.shared!.invite).toBe(invite)
+  })
+  it("leaves no second copy among my own records", async () => {
+    const dev = await start("1", "Devashish", { groups: [puja], lines: [line("a", "me", { split: { me: 1 } })], entries: [entry("e")] })
+    await dev.share(puja)
+    await dev.ask("DELETE", "groups/puja")
+    const fresh = await phone("1", "Devashish")
+    await fresh.enter("none"); await fresh.sync()
+    const d = (await fresh.load())!
+    expect([d.groups, d.lines, d.entries.map((e) => e.id)]).toEqual([[], [], ["e"]])
+  })
+})

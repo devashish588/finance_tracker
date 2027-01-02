@@ -238,3 +238,4 @@ dialog { border: 0; border-radius: 26px; padding: 22px; max-width: min(360px, ca
 /* Big text from the phone's settings: names may shrink or wrap, never overlap. */
 .tabs button { font-size: clamp(11px, 14px, 3.9vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tabs .plus { overflow: visible; }
 .grab .row { flex-wrap: wrap; } .grab .seg { flex-wrap: wrap; } .opt3 button, .goal b { overflow-wrap: anywhere; }
+.link { margin: 12px 0 0; padding: 12px 14px; border: 1.5px solid var(--edge); border-radius: 12px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
