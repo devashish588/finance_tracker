@@ -23,7 +23,7 @@ async function must(db: Database, gid: string, user: User, manager = false) {
 const note = (db: Database, gid: string, who: string, what: string, after: string | null = null, before: string | null = null) =>
   db.prepare("INSERT INTO history (gid, at, who, what, before, after) VALUES (?, ?, ?, ?, ?, ?)").bind(gid, Date.now(), who, what, before, after)
 
-/** Puts a group from someone's phone online. Ids are already shared ones: nobody is "me". */
+/** Puts a group from someone's phone online, with its link, in one step: all of it happens, or nothing. Ids are already shared ones: nobody is "me". */
 export async function share(db: Database, user: User, body: { group: Group; lines: Line[]; pid: string }) {
   const { group: g, lines, pid } = body ?? {}
   if (!Array.isArray(lines) || lines.length > 5000 || !soundGroups([g], lines, false) || !g.people.some((p) => p.id === pid && !p.left) || g.people.length > 200 || g.people.some((p) => p.id === "me"))
@@ -31,15 +31,18 @@ export async function share(db: Database, user: User, body: { group: Group; line
   if (await row(db, g.id)) throw new Refused(409, "This group is already shared.")
   const many = await db.prepare("SELECT COUNT(*) AS n FROM members WHERE user = ?").bind(user.id).first<{ n: number }>()
   if (many!.n >= 50) throw new Refused(400, "You are in 50 groups already. Leave one first.")
+  const invite = secret(16)
   const put: Statement[] = [
-    tick(db, g.id),
-    db.prepare(`INSERT INTO groups (id, data, v) VALUES (?, ?, ${NOW})`).bind(g.id, JSON.stringify(g), g.id),
+    tick(db, g.id), tick(db, user.id),
+    db.prepare(`INSERT INTO groups (id, data, v, invite) VALUES (?, ?, ${NOW}, ?)`).bind(g.id, JSON.stringify(g), g.id, invite),
+    // From now on it belongs to the group, not to the person's own records.
+    db.prepare(`UPDATE mine SET data = NULL, v = ${NOW} WHERE user = ? AND data IS NOT NULL AND ((store = 'groups' AND id = ?) OR (store = 'lines' AND json_extract(data, '$.gid') = ?))`).bind(user.id, user.id, g.id, g.id),
     db.prepare("INSERT INTO members (gid, user, pid, role, at) VALUES (?, ?, ?, 'manager', ?)").bind(g.id, user.id, pid, Date.now()),
     ...lines.map((l) => db.prepare(`INSERT INTO lines (gid, id, data, author, v) VALUES (?, ?, ?, ?, ${NOW})`).bind(g.id, l.id, JSON.stringify(l), user.id, g.id)),
     note(db, g.id, user.name, "shared"),
   ]
   await db.batch(put)
-  return { ok: true }
+  return { ok: true, invite }
 }
 
 /** auto: a monthly bill that a phone added by itself, so it never replaces one that is there. */

@@ -45,7 +45,7 @@ async function stamp(env: Env, endpoint: string, site: string) {
   return `vapid t=${claim}.${to64(new Uint8Array(sign))}, k=${env.VAPID_PUBLIC}`
 }
 
-/** True when it is done with, false when it is worth another try. A phone that is gone is forgotten. */
+/** "sent", "no" when it never will be, "later" when it is worth another try. A phone that is gone is forgotten. */
 async function send(db: Database, env: Env, site: string, p: Phone, w: Words) {
   try {
     const r = await fetch(p.endpoint, {
@@ -55,10 +55,10 @@ async function send(db: Database, env: Env, site: string, p: Phone, w: Words) {
     })
     if (r.status === 404 || r.status === 410) await db.prepare("DELETE FROM push WHERE endpoint = ?").bind(p.endpoint).run()
     else if (!r.ok) console.error("push", r.status, (await r.text()).slice(0, 200))
-    return r.status < 500 && r.status !== 429
+    return r.ok ? "sent" : r.status < 500 && r.status !== 429 ? "no" : "later"
   } catch (e) {
     console.error("push", e)
-    return false
+    return "later"
   }
 }
 
@@ -103,7 +103,7 @@ export async function dropPhone(db: Database, user: User, endpoint: unknown) {
 }
 export async function tryPhone(db: Database, env: Env, site: string, user: User, endpoint: unknown) {
   const p = await db.prepare("SELECT * FROM push WHERE endpoint = ? AND user = ?").bind(String(endpoint), user.id).first<Phone>()
-  if (!p || !(await send(db, env, site, p, { title: say(p.lang, "Reminders work"), body: say(p.lang, "They will look like this."), url: "/#you", tag: "try" }))) throw new Refused(502, "The reminder could not be sent. Try again in a minute.")
+  if (!p || (await send(db, env, site, p, { title: say(p.lang, "Reminders work"), body: say(p.lang, "They will look like this."), url: "/#you", tag: "try" })) !== "sent") throw new Refused(502, "The reminder could not be sent. Try again in a minute.")
   return { ok: true }
 }
 
@@ -171,7 +171,7 @@ export async function tick(db: Database, env: Env, site: string, now = Date.now(
       const w = await words()
       if (!w) continue
       sent++
-      if (!(await send(db, env, site, p, w))) await db.prepare(`UPDATE push SET ${mark} = ? WHERE endpoint = ?`).bind(p[mark], p.endpoint).run()
+      if ((await send(db, env, site, p, w)) === "later") await db.prepare(`UPDATE push SET ${mark} = ? WHERE endpoint = ?`).bind(p[mark], p.endpoint).run()
     }
   }
   return { phones: phones.length, sent }

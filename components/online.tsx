@@ -5,7 +5,7 @@ import { DEFAULT_CATS } from "@/lib/backup"
 import { inr, todayStr } from "@/lib/galla"
 import { locale, t } from "@/lib/i18n"
 import { snapshot, write } from "@/lib/store"
-import { call, shareGroup, visitor } from "@/lib/sync"
+import { call, shareGroup, visitor, Problem } from "@/lib/sync"
 import { FUND, ME, type Group, type Line, type Person } from "@/lib/types"
 import { WALL } from "@/lib/wall"
 import { problemText, signIn, useAccount } from "./account"
@@ -143,17 +143,20 @@ export function Sharing({ g }: { g: Group }) {
   const { say, data } = useGalla()
   const [busy, setBusy] = useState(false)
   const s = g.shared
+  const [problem, setProblem] = useState("")
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true)
+    setProblem("")
     try {
       await work()
-      await run(true)
     } catch (e) {
-      say(problemText(e))
-      await run(true)
+      setProblem(e instanceof Problem && e.status === 0 ? t("No connection. Check your internet, then press again.") : problemText(e))
     }
+    dispatchEvent(new Event("galladata"))
     setBusy(false)
+    run(true) // the rest can follow on its own
   }
+  const trouble = problem && <p className="bad" role="alert" style={{ marginTop: 12 }}>{problem}</p>
   if (!ready) return null
   if (!account || again)
     return (
@@ -168,7 +171,8 @@ export function Sharing({ g }: { g: Group }) {
       <>
         <h2>{t("Everyone adds from their own phone")}</h2>
         <p className="soft"><small>{t("Puts this group online, then gives you a link to send. Your own money stays private.")}</small></p>
-        <button className="go" disabled={busy} onClick={() => act(async () => { await shareGroup(g, data.lines, account.user); await call("POST", `groups/${g.id}/invite`, { on: true, approve: false }) })}>{busy ? t("Updating") : t("Share this group")}</button>
+        <button className="go" disabled={busy} onClick={() => act(() => shareGroup(g, data.lines, account.user))}>{busy ? t("Making the link") : t("Make the invite link")}</button>
+        {trouble}
       </>
     )
   if (s.role !== "manager") return null
@@ -182,20 +186,25 @@ export function Sharing({ g }: { g: Group }) {
         if ((e as Error).name === "AbortError") return
       }
     }
-    await navigator.clipboard.writeText(link).then(() => say(t("Link copied")), () => say(link))
+    await copy()
   }
-  const invite = (x: object) => act(() => call("POST", `groups/${g.id}/invite`, { on: true, approve: !!s.approve, ...x }))
+  const copy = () => navigator.clipboard.writeText(link).then(() => say(t("Link copied")), () => say(t("Hold the link with your finger to copy it")))
+  const invite = (x: object) => act(async () => { await call("POST", `groups/${g.id}/invite`, { on: true, approve: !!s.approve, ...x }); await run(true) })
   return (
     <>
       {link ? (
         <>
+          <p className="soft">{t("Anyone with this link can join. Send it only to people in the group.")}</p>
+          <p className="link">{link}</p>
           <button className="go" onClick={send}>{t("Send the link")}</button>
+          <button className="go calm" onClick={copy}>{t("Copy the link")}</button>
           <label className="check"><span>{t("I approve each person who joins")}</span><input type="checkbox" disabled={busy} checked={!!s.approve} onChange={(e) => invite({ approve: e.target.checked })} /></label>
           <div className="row"><button className="soft" disabled={busy} onClick={() => invite({ renew: true })}>{t("Make a new link")}</button><button className="bad" disabled={busy} onClick={() => invite({ on: false })}>{t("Turn the link off")}</button></div>
         </>
       ) : (
-        <button className="go" disabled={busy} onClick={() => invite({})}>{t("Turn the link on")}</button>
+        <button className="go" disabled={busy} onClick={() => invite({})}>{busy ? t("Making the link") : t("Make the invite link")}</button>
       )}
+      {trouble}
       {s.members.filter((m) => m.role === "manager").length < 2 && <p className="soft" style={{ marginTop: 8 }}><small>{t("Make someone else a manager too, so the group does not depend on one phone.")}</small></p>}
     </>
   )

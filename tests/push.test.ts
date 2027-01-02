@@ -137,6 +137,15 @@ it("tries again after a hiccup and forgets a phone that is gone", async () => {
   expect(await at("2027-02-19T09:00")).toEqual({ phones: 0, sent: 0 })
   expect(sent.length).toBe(2)
 })
+it("never says sent when it was refused", async () => {
+  await person("dev")
+  const phone = browser("dev"), ask = () => call("dev", "POST", "push/try", { endpoint: phone.sub.endpoint })
+  await call("dev", "POST", "push", want({ sub: phone.sub, bills: true }))
+  for (const [status, said] of [[403, 502], [201, 200], [410, 502], [201, 502]]) {
+    answer = () => status
+    expect((await ask()).status).toBe(said)
+  }
+})
 it("only the timer may knock", async () => {
   expect((await call("", "POST", "tick", undefined, {})).status).toBe(403)
   expect((await call("", "POST", "tick", undefined, { authorization: "Bearer undefined" })).status).toBe(403)

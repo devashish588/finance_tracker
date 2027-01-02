@@ -106,8 +106,8 @@ export const hi: Record<string, string> = {
   "Join {0}": "{0} से जुड़ें", "You are invited to a group": "आपको एक ग्रुप में बुलाया गया है", "Sign in so the others know who is adding what. Your own money stays private.": "साइन इन करें, ताकि सबको पता रहे कि कौन क्या जोड़ रहा है। आपका अपना पैसा किसी को नहीं दिखेगा।", "Which one are you?": "इनमें से आप कौन हैं?", "I am not in the list": "मेरा नाम नहीं है", "Your name": "आपका नाम",
   "A manager will let you in.": "मैनेजर आपको अंदर आने देंगे।", "Join": "जुड़ें", "Opening": "खुल रहा है", "Not now": "अभी नहीं", "Waiting for a manager to let you into a group": "एक ग्रुप में मैनेजर की मंज़ूरी बाकी है",
   // Sharing
-  "Everyone adds from their own phone": "सब अपने-अपने फ़ोन से जोड़ें", "Sign in, then send a link. Others see and add entries live.": "साइन इन करें, फिर लिंक भेजें। दूसरे तुरंत देख और जोड़ सकेंगे।", "Puts this group online, then gives you a link to send. Your own money stays private.": "यह ग्रुप ऑनलाइन होगा और भेजने के लिए लिंक मिलेगा। आपका अपना पैसा किसी को नहीं दिखेगा।", "Share this group": "यह ग्रुप साझा करें",
-  "Join {0} on Galla": "गल्ला पर {0} से जुड़ें", "Link copied": "लिंक कॉपी हो गया", "Send the link": "लिंक भेजें", "I approve each person who joins": "हर जुड़ने वाले को मैं मंज़ूरी दूँ", "Make a new link": "नया लिंक बनाएँ", "Turn the link off": "लिंक बंद करें", "Turn the link on": "लिंक चालू करें",
+  "Everyone adds from their own phone": "सब अपने-अपने फ़ोन से जोड़ें", "Sign in, then send a link. Others see and add entries live.": "साइन इन करें, फिर लिंक भेजें। दूसरे तुरंत देख और जोड़ सकेंगे।", "Puts this group online, then gives you a link to send. Your own money stays private.": "यह ग्रुप ऑनलाइन होगा और भेजने के लिए लिंक मिलेगा। आपका अपना पैसा किसी को नहीं दिखेगा।", 
+  "Join {0} on Galla": "गल्ला पर {0} से जुड़ें", "Link copied": "लिंक कॉपी हो गया", "Send the link": "लिंक भेजें", "I approve each person who joins": "हर जुड़ने वाले को मैं मंज़ूरी दूँ", "Make a new link": "नया लिंक बनाएँ", "Turn the link off": "लिंक बंद करें", 
   "Make someone else a manager too, so the group does not depend on one phone.": "किसी और को भी मैनेजर बनाएँ, ताकि ग्रुप एक ही फ़ोन पर न टिका रहे।", "Manager": "मैनेजर", "Has joined": "जुड़ चुके हैं", "Wants to join": "जुड़ना चाहते हैं", "Google name: {0}": "Google पर नाम: {0}", "Let them in": "आने दें", "Make manager": "मैनेजर बनाएँ", "No longer manager": "मैनेजर से हटाएँ", "Remove their access": "ग्रुप से हटाएँ",
   "Leave this group": "ग्रुप छोड़ें", 
   "{0} is no longer open to you": "{0} अब आपके लिए खुला नहीं है", "Someone else changed the same entry. Yours was kept, theirs is in the history": "किसी और ने भी वही हिसाब बदला था। आपका रखा गया, उनका इतिहास में है",
@@ -211,4 +211,10 @@ export const hi: Record<string, string> = {
   "Backup and your data": "बैकअप और आपका डेटा",
   "Of this, {0} is kept for yearly bills or next month.": "इसमें से {0} सालाना बिल या अगले महीने के लिए रखे हैं।",
   "This group can no longer be brought back.": "यह ग्रुप अब वापस नहीं लाया जा सकता।",
+  "No connection. Check your internet, then press again.": "इंटरनेट नहीं है। देख लें, फिर दोबारा दबाएँ।",
+  "Make the invite link": "बुलाने का लिंक बनाएँ",
+  "Making the link": "लिंक बन रहा है",
+  "Copy the link": "लिंक कॉपी करें",
+  "Hold the link with your finger to copy it": "कॉपी करने के लिए लिंक को उँगली से दबाए रखें",
+  "Anyone with this link can join. Send it only to people in the group.": "इस लिंक से कोई भी जुड़ सकता है। इसे सिर्फ़ ग्रुप के लोगों को भेजें।",
 }

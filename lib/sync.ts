@@ -126,13 +126,10 @@ export async function shareGroup(g: Group, lines: Line[], user: User, ask: Call 
   const pid = crypto.randomUUID()
   const named = { ...g, people: g.people.map((p) => (p.id === "me" ? { ...p, name: user.name } : p)) }
   const mine = lines.filter((l) => l.gid === g.id)
-  await ask("POST", "groups", { group: groupOnline(named, pid), lines: mine.map((l) => lineOnline(l, pid)), pid })
-  // From now on it belongs to the group, not to my own records.
+  const { invite } = await ask<{ invite: string }>("POST", "groups", { group: groupOnline(named, pid), lines: mine.map((l) => lineOnline(l, pid)), pid })
+  // It is online, and so is its link. Whatever happens to the connection now, both are on this phone.
   const { account, outbox } = await snapshot()
-  await receive({ put: [["groups", { ...named, shared: { pid, role: "manager", members: [{ pid, role: "manager", name: user.name }] } }]] }, outbox.filter((m) => m.rid === g.id || m.gid === g.id), account)
-  const old = [{ store: "groups", id: g.id }, ...mine.map((l) => ({ store: "lines", id: l.id }))]
-  for (let i = 0; i < old.length; i += 400) await ask("POST", "sync", { since: 1e15, mine: old.slice(i, i + 400).map((r) => ({ ...r, data: null, base: 0 })) })
-  return sync(ask)
+  await receive({ put: [["groups", { ...named, shared: { pid, role: "manager", members: [{ pid, role: "manager", name: user.name }], invite, approve: false } }]] }, outbox.filter((m) => m.rid === g.id || m.gid === g.id), account)
 }
 
 /** Settings for someone who came for a group and has not set up their own money. */
