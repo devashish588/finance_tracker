@@ -2,7 +2,7 @@
 
 import { t } from "@/lib/i18n"
 import { useEffect, useRef, useState } from "react"
-import { catchUp, cycle, inr, todayStr, toPaise } from "@/lib/galla"
+import { catchUp, cycle, inr, newId, todayStr, toPaise } from "@/lib/galla"
 import { DEFAULT_CATS } from "@/lib/backup"
 import { myEntries, owedToMe } from "@/lib/groups"
 import { importOld } from "@/lib/store"
@@ -12,7 +12,7 @@ import { signIn, useAccount } from "./account"
 import { InstallButton } from "./install"
 import { useGalla } from "./state"
 import { Story } from "./story"
-import { Rupees, Swatches, wallLabel } from "./ui"
+import { Rupees, shortDate, Swatches, wallLabel } from "./ui"
 
 /** For someone who joined a group first and now sets up their own money. */
 export function Setup() {
@@ -39,6 +39,9 @@ export function Welcome({ done, joined }: { done: (d: Data) => Promise<boolean>;
   const [payday, setPayday] = useState(1)
   const [income, setIncome] = useState("")
   const [have, setHave] = useState("")
+  const [came, setCame] = useState(false)
+  const soon = cycle(todayStr(), payday)
+  const early = soon.left <= 7 && toPaise(income) > 0 // the next salary may be in the bank already
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -50,6 +53,8 @@ export function Welcome({ done, joined }: { done: (d: Data) => Promise<boolean>;
       ...old, bills: [], groups: [], lines: [],
       settings: { payday, income: toPaise(income), save: 0, wall, cats: DEFAULT_CATS, hide: false, cycle: cycle(today, payday).start, ask: true },
     }
+    // Money that came early is for the month it was meant for.
+    if (early && came && toPaise(have)) d.entries = [...d.entries, { id: newId(), date: today, kind: "in", cat: "Salary", amount: Math.min(toPaise(income), toPaise(have)), at: Date.now() }]
     const shared = joined ? myEntries(joined.groups, joined.lines) : []
     const start = catchUp({ ...d, entries: [...d.entries, ...shared] }, today, toPaise(have) + (joined ? owedToMe(joined.groups, joined.lines) : 0))
     const before = [...d.entries, ...shared].reduce((a, e) => a + (e.date >= d.settings.cycle && e.kind === "out" ? e.amount : 0), 0)
@@ -92,8 +97,9 @@ export function Welcome({ done, joined }: { done: (d: Data) => Promise<boolean>;
       {step === 2 && (
         <>
           <h1>{t("How much do you have right now?")}</h1>
-          <p style={{ marginTop: 8 }}>{t("Bank, UPI wallets and cash together. Leave out your savings. Galla makes it last until day {0}.", [payday])}</p>
+          <p style={{ marginTop: 8 }}>{t("Everything together: what was left from last month, your new salary, bank, UPI wallets and cash. Leave out your savings.")}</p>
           <Rupees big label={t("I have")} value={have} onChange={setHave} />
+          {early && <label className="check" style={{ marginTop: 12 }}><span>{t("My money for {0} has already come, and is in this amount", [shortDate(soon.next)])}</span><input type="checkbox" checked={came} onChange={(e) => setCame(e.target.checked)} /></label>}
           {failed && <p role="alert" style={{ marginTop: 12 }}>{t("That could not be saved. Your phone may be out of space.")}</p>}
         </>
       )}

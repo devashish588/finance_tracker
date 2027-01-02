@@ -38,7 +38,7 @@ async function phone(google: string, name: string) {
   }) as import("../lib/sync").Call
   const user = { id, name }
   return {
-    ...store, ...lib, user, ask, sync: () => lib.sync(ask), compare: () => lib.compare(user, ask), enter: (p: "all" | "records" | "none") => lib.enter(user, p),
+    ...store, ...lib, user, ask, sync: () => lib.sync(ask), syncWith: (other: typeof ask) => lib.sync(other), compare: () => lib.compare(user, ask), enter: (p: "all" | "records" | "none") => lib.enter(user, p),
     share: async (g: Group) => lib.shareGroup(g, (await store.snapshot()).lines, user, ask),
     offline: (x: boolean) => (online = !x), loseAnswers: (x: boolean) => (drop = x),
     group: async (gid = "puja") => { const d = await store.snapshot(); return { g: d.groups.find((g) => g.id === gid), lines: d.lines.filter((l) => l.gid === gid) } },
@@ -330,4 +330,16 @@ describe("putting a group online", () => {
     const d = (await fresh.load())!
     expect([d.groups, d.lines, d.entries.map((e) => e.id)]).toEqual([[], [], ["e"]])
   })
+})
+
+it("never puts one person's records into the account of someone who signed in on their phone", async () => {
+  const mama = await start("1", "Mama", { entries: [entry("a")] })
+  const anu = await start("2", "Anu")
+  await mama.write({ put: [["entries", entry("secret")]] })
+  // Mama's phone, but the browser now carries Anu's sign-in.
+  await expect(mama.syncWith(anu.ask)).rejects.toMatchObject({ status: 401 })
+  const fresh = await phone("2", "Anu")
+  await fresh.enter("none"); await fresh.sync()
+  expect((await fresh.load())!.entries).toEqual([])
+  expect((await mama.snapshot()).outbox).toHaveLength(1)
 })

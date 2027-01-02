@@ -239,3 +239,6 @@ dialog { border: 0; border-radius: 26px; padding: 22px; max-width: min(360px, ca
 .tabs button { font-size: clamp(11px, 14px, 3.9vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tabs .plus { overflow: visible; }
 .grab .row { flex-wrap: wrap; } .grab .seg { flex-wrap: wrap; } .opt3 button, .goal b { overflow-wrap: anywhere; }
 .link { margin: 12px 0 0; padding: 12px 14px; border: 1.5px solid var(--edge); border-radius: 12px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.names { display: grid; gap: 8px; margin-top: 10px; } .names button { min-height: 56px; padding: 0 18px; border: 1.5px solid currentColor; border-radius: 18px; text-align: start; font-size: 18px; font-weight: 600; }
+.names [aria-pressed=true] { background: var(--wi); color: light-dark(var(--wall), var(--bg)); border-color: var(--wi); }
+.clay.busy { animation: rock 1s ease-in-out infinite; transform-origin: 50% 88%; } @keyframes rock { 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }

@@ -139,10 +139,11 @@ async function byInvite(db: Database, token: string) {
   if (!g) throw new Refused(404, "This link no longer works. Ask for a new one.")
   return { g, group: JSON.parse(g.data) as Group }
 }
-export async function lookInvite(db: Database, user: User, token: string) {
+/** What an invite shows. Works before signing in, because the link itself is the key. */
+export async function lookInvite(db: Database, user: User | null, token: string) {
   const { g, group } = await byInvite(db, token)
   const taken = new Set((await db.prepare("SELECT pid FROM members WHERE gid = ?").bind(g.id).all<{ pid: string }>()).results.map((m) => m.pid))
-  const mine = await memberOf(db, g.id, user.id)
+  const mine = user && (await memberOf(db, g.id, user.id))
   return { id: g.id, name: group.name, type: group.type, approve: !!g.approve, joined: mine?.role ?? null, free: group.people.filter((p) => !p.left && !taken.has(p.id)) }
 }
 export async function join(db: Database, user: User, token: string, body: { pid?: string; name?: string }, news: News[] = []) {

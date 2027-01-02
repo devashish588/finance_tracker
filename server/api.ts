@@ -24,6 +24,7 @@ export async function api(req: Request, env: Env, later: (work: Promise<unknown>
     if (go === "POST auth" && path[1] === "out") return await signOut(req, db)
     const user = await whoIs(req, db)
     if (go === "GET me") return json({ ready: true, user, ...(push && { push }) })
+    if (go === "GET join") return json(await lookInvite(db, user, path[1]))
     if (!user) throw new Refused(401, "Please sign in.")
     if (Number(req.headers.get("content-length")) > 8e6) throw new Refused(413, "Too much at once.")
     const body = async () => {
@@ -48,7 +49,6 @@ export async function api(req: Request, env: Env, later: (work: Promise<unknown>
       if (req.method === "POST") return json(await keepPhone(db, user, b))
       if (req.method === "DELETE") return json(await dropPhone(db, user, b.endpoint))
     }
-    if (go === "GET join") return json(await lookInvite(db, user, path[1]))
     if (go === "POST join") {
       const answer = await join(db, user, path[1], await body(), news)
       tell()

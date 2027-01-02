@@ -50,7 +50,7 @@ export const hi: Record<string, string> = {
   "Every goal gets its own pot. Fill it, then break it.": "हर लक्ष्य की अपनी गुल्लक। भरें, फिर फोड़ें।", "What are you saving for?": "किस चीज़ के लिए बचा रहे हैं?", "New phone": "नया फ़ोन", "How much does it need?": "कितना चाहिए?", "Already saved, if any": "पहले से बचा हो तो", "Make the pot": "गुल्लक बनाएँ", "New goal": "नया लक्ष्य",
   // Groups: starting
   "Share with others": "दूसरों के साथ हिसाब", "Trip": "ट्रिप", "Flat": "फ़्लैट", "Festival": "त्योहार", "A few days together, then settle": "कुछ दिन साथ, फिर हिसाब बराबर", "Rent and bills, month after month": "किराया और बिल, हर महीने", "Everyone gives to a fund, the fund pays": "सब चंदा देते हैं, खर्च चंदे से",
-  "Who else is in it?": "और कौन-कौन है?", "Ram, Anu, Sam": "राम, अनु, सैम", "You and {0} other{1}": "आप और {0} लोग", "Names with a comma between them. They do not need the app": "नामों के बीच कॉमा लगाएँ। उन्हें ऐप की ज़रूरत नहीं", "Each person gives every month": "हर व्यक्ति हर महीने देगा",
+  "Who else is in it?": "और कौन-कौन है?", "Ram, Anu, Sam": "राम, अनु, सैम", "You and {0} other{1}": "आप और {0} लोग", "Each person gives every month": "हर व्यक्ति हर महीने देगा",
   "Leave empty if people give what they like": "जो मन हो वह दें, तो खाली छोड़ें", "Collecting until": "कब तक जमा करना है", "We also keep a common pot": "हमारा एक साझा पैसा भी है", "Goa": "गोवा", "Our flat": "हमारा फ़्लैट", "Durga Puja": "दुर्गा पूजा",
   // Groups: status
   ", {0} to come back to you": ", आपको {0} वापस मिलने हैं", "{0} really left{1}": "असल में {0} बचे{1}", "You are settled": "आपका हिसाब बराबर है", "You get back {0}": "आपको {0} वापस मिलेंगे", "You owe {0}": "आपको {0} देने हैं",
@@ -83,7 +83,7 @@ export const hi: Record<string, string> = {
   "Galla tells you what you can spend today": "आज कितना खर्च कर सकते हैं, गल्ला बताएगा", "And the day your money runs out, early enough to change it. Free, no sign-up, and everything stays on this phone.": "और यह भी कि पैसा कब खत्म होगा, ताकि समय रहते संभल सकें। मुफ़्त, बिना साइन-अप, और सब कुछ इसी फ़ोन में रहता है।", "{0} still to spend": "{0} बाकी", "Scroll to watch a month go by": "नीचे सरकाएँ और एक महीना बीतते देखें", "Say {0} is yours for the month": "मान लीजिए महीने भर के लिए {0} हैं", "Some days cost more than you notice": "कुछ दिन पता भी नहीं चलता, कितना खर्च हो गया", "Gone by day {0}, with {1} days to go": "{0} तारीख़ तक सब खत्म, और {1} दिन अभी बाकी", "Now the same money, with Galla": "अब वही पैसा, गल्ला के साथ", "Galla shows you {0} to spend each day": "गल्ला हर दिन बताता है, आज {0} तक खर्च करें", "Day {0}, and you still have money for today": "{0}वाँ दिन, और आज के लिए पैसा अब भी है",
   "Pick your colour, {0}": "अपना रंग चुनें, {0}",
   "When does your money arrive?": "आपका पैसा कब आता है?", "Salary or allowance. Your month in Galla starts that day.": "वेतन या जेब खर्च। गल्ला में आपका महीना उसी दिन से शुरू होगा।", "Day of the month": "महीने की तारीख", " or the last day": " या आखिरी दिन", "How much usually comes?": "आम तौर पर कितना आता है?", "Leave empty if it changes every time": "हर बार अलग हो तो खाली छोड़ें",
-  "How much do you have right now?": "अभी आपके पास कितना है?", "Bank, UPI wallets and cash together. Leave out your savings. Galla makes it last until day {0}.": "बैंक, UPI वॉलेट और नकद मिलाकर। बचत मत गिनें। गल्ला इसे {0} तारीख तक चलाएगा।", "I have": "मेरे पास है", "Show my daily number": "मेरी रोज़ की रकम दिखाएँ",
+  "How much do you have right now?": "अभी आपके पास कितना है?", "I have": "मेरे पास है", "Show my daily number": "मेरी रोज़ की रकम दिखाएँ",
   // You
   "What to save, what to spend a day": "कितना बचाएँ, रोज़ कितना खर्च करें", "{0} saved, including loans and yearly costs": "{0} बिल, लोन और साल के खर्च मिलाकर", "Rent, loans and yearly costs": "किराया, लोन और साल के खर्च", "My money does not match": "मेरा पैसा मेल नहीं खा रहा", "Forgot some entries? Type what you have": "कुछ लिखना भूल गए? जो है वह भरें",
   "My money arrives on day": "मेरा पैसा इस तारीख को आता है", "Tap one to remove it. Old entries keep their category.": "हटाने के लिए दबाएँ। पुराना हिसाब वैसा ही रहेगा।", "Remove {0}": "{0} हटाएँ", "{0} removed": "{0} हटा दिया", "New category": "नई किस्म", "Chai": "चाय",
@@ -103,7 +103,7 @@ export const hi: Record<string, string> = {
   "Add this phone’s entries to your account, or use only what is in your account?": "इस फ़ोन का हिसाब खाते में जोड़ें, या सिर्फ़ खाते वाला रखें?", "Add them together": "दोनों जोड़ें", "Your entries are also in your account. A backup file is an extra copy.": "आपका हिसाब खाते में भी है। बैकअप फ़ाइल एक और कॉपी है।",
   "See what you can spend each day": "देखें रोज़ कितना खर्च कर सकते हैं", 
   // Joining
-  "Join {0}": "{0} से जुड़ें", "You are invited to a group": "आपको एक ग्रुप में बुलाया गया है", "Sign in so the others know who is adding what. Your own money stays private.": "साइन इन करें, ताकि सबको पता रहे कि कौन क्या जोड़ रहा है। आपका अपना पैसा किसी को नहीं दिखेगा।", "Which one are you?": "इनमें से आप कौन हैं?", "I am not in the list": "मेरा नाम नहीं है", "Your name": "आपका नाम",
+  "Join {0}": "{0} से जुड़ें", "You are invited to a group": "आपको एक ग्रुप में बुलाया गया है", "I am not in the list": "मेरा नाम नहीं है", "Your name": "आपका नाम",
   "A manager will let you in.": "मैनेजर आपको अंदर आने देंगे।", "Join": "जुड़ें", "Opening": "खुल रहा है", "Not now": "अभी नहीं", "Waiting for a manager to let you into a group": "एक ग्रुप में मैनेजर की मंज़ूरी बाकी है",
   // Sharing
   "Everyone adds from their own phone": "सब अपने-अपने फ़ोन से जोड़ें", "Sign in, then send a link. Others see and add entries live.": "साइन इन करें, फिर लिंक भेजें। दूसरे तुरंत देख और जोड़ सकेंगे।", "Puts this group online, then gives you a link to send. Your own money stays private.": "यह ग्रुप ऑनलाइन होगा और भेजने के लिए लिंक मिलेगा। आपका अपना पैसा किसी को नहीं दिखेगा।", 
@@ -217,4 +217,18 @@ export const hi: Record<string, string> = {
   "Copy the link": "लिंक कॉपी करें",
   "Hold the link with your finger to copy it": "कॉपी करने के लिए लिंक को उँगली से दबाए रखें",
   "Anyone with this link can join. Send it only to people in the group.": "इस लिंक से कोई भी जुड़ सकता है। इसे सिर्फ़ ग्रुप के लोगों को भेजें।",
+  "Names with a comma between them. Or leave it empty and send a link: everyone adds their own name": "नामों के बीच कॉमा लगाएँ। या खाली छोड़कर लिंक भेजें: सब अपना नाम खुद लिखेंगे",
+  "Open Galla": "गल्ला खोलें",
+  "Asked to join": "जुड़ने के लिए पूछ लिया है",
+  "Adding you to the group": "आपको ग्रुप में जोड़ रहे हैं",
+  "A manager has to let you in. Then the group shows in Galla by itself.": "मैनेजर की मंज़ूरी बाकी है। उसके बाद ग्रुप गल्ला में अपने आप दिखेगा।",
+  "This takes a few seconds.": "कुछ ही पल लगेंगे।",
+  "Tap your name": "अपना नाम दबाएँ",
+  "Write your name": "अपना नाम लिखें",
+  "Google may not work inside this app. Open the link in Chrome or Safari.": "हो सकता है इस ऐप के अंदर Google न चले। लिंक को Chrome या Safari में खोलें।",
+  "Continue with Google": "Google से आगे बढ़ें",
+  "Only so the others know who adds what. Your own money stays private.": "सिर्फ़ इसलिए कि सबको पता रहे किसने क्या जोड़ा। आपका अपना पैसा निजी रहेगा।",
+  "I joined before": "पहले जुड़ चुके हैं",
+  "Everything together: what was left from last month, your new salary, bank, UPI wallets and cash. Leave out your savings.": "सब मिलाकर: पिछले महीने का बचा हुआ, नई तनख़्वाह, बैंक, UPI वॉलेट और नकद। बचत को छोड़कर।",
+  "My money for {0} has already come, and is in this amount": "{0} वाला पैसा आ चुका है, और इसी रकम में शामिल है",
 }

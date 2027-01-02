@@ -63,7 +63,7 @@ export function NewGroup() {
           ))}
         </div>
         <label className="field"><span>{t("Name")}</span><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={{ trip: t("Goa"), flat: t("Our flat"), fest: t("Durga Puja") }[type]} /></label>
-        <label className="field"><span>{t("Who else is in it?")}</span><textarea rows={3} value={who} onChange={(e) => setWho(e.target.value)} placeholder={t("Ram, Anu, Sam")} /><small className="soft">{names.length ? t("You and {0} other{1}", [names.length, names.length > 1 ? "s" : ""]) : t("Names with a comma between them. They do not need the app")}</small></label>
+        <label className="field"><span>{t("Who else is in it?")}</span><textarea rows={3} value={who} onChange={(e) => setWho(e.target.value)} placeholder={t("Ram, Anu, Sam")} /><small className="soft">{names.length ? t("You and {0} other{1}", [names.length, names.length > 1 ? "s" : ""]) : t("Names with a comma between them. Or leave it empty and send a link: everyone adds their own name")}</small></label>
         {type === "fest" ? (
           <>
             <Rupees label={t("Each person gives every month")} value={monthly} onChange={setMonthly} hint={t("Leave empty if people give what they like")} />
@@ -72,7 +72,7 @@ export function NewGroup() {
         ) : (
           <label className="check" style={{ marginTop: 8 }}><span>{t("We also keep a common pot")}</span><input type="checkbox" checked={pot} onChange={(e) => setPot(e.target.checked)} /></label>
         )}
-        <button className="go" disabled={!name.trim() || !names.length}>{t("Start")}</button>
+        <button className="go" disabled={!name.trim()}>{t("Start")}</button>
       </form>
     </main>
   )

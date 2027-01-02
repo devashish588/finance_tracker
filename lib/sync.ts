@@ -65,7 +65,7 @@ export async function sync(ask: Call = call): Promise<Result | null> {
       }
       sent.push(m)
     }
-    const answer = await ask<Answer>("POST", "sync", { since: account.since, mine, groups: [...groups.values()] })
+    const answer = await ask<Answer>("POST", "sync", { as: account.user.id, since: account.since, mine, groups: [...groups.values()] })
 
     const put: NonNullable<Change["put"]> = [], del: NonNullable<Change["del"]> = []
     // A group that went online lives there now, so leftovers of it among my own records are ignored.

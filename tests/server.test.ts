@@ -302,3 +302,11 @@ it("gives the group a new link when someone is removed, so the old one does not 
   expect((await call(mama, "POST", `join/${invite}`, { pid: "mama" })).status).toBe(404)
   expect((await seen(dev)).invite).toMatch(/^[\w-]{20,}$/)
 })
+
+it("shows an invite before signing in, with names and nothing else, and joins only after", async () => {
+  const { invite } = await family(puja(), [line("dev", 100)])
+  const r = await call("", "GET", `join/${invite}`)
+  expect(r.body).toEqual({ id: "puja", name: "Durga Puja", type: "fest", approve: false, joined: null, free: [{ id: "mummy", name: "mummy" }] })
+  expect((await call("", "GET", "join/wrong")).status).toBe(404)
+  expect((await call("", "POST", `join/${invite}`, { pid: "mummy" })).status).toBe(401)
+})

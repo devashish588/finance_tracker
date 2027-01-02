@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useRef } from "react"
 import { DEFAULT_CATS } from "@/lib/backup"
 import { inr, todayStr } from "@/lib/galla"
 import { locale, t } from "@/lib/i18n"
@@ -8,7 +8,7 @@ import { snapshot, write } from "@/lib/store"
 import { call, shareGroup, visitor, Problem } from "@/lib/sync"
 import { FUND, ME, type Group, type Line, type Person } from "@/lib/types"
 import { WALL } from "@/lib/wall"
-import { problemText, signIn, useAccount } from "./account"
+import { problemText, signIn, useAccount, joining, setJoining } from "./account"
 import { useGalla } from "./state"
 import { Ask, Back, LanguageSwitch } from "./ui"
 
@@ -68,71 +68,124 @@ export function AccountCard() {
   )
 }
 
-/** The page behind an invite link. */
+/** Google refuses to sign people in inside the small browsers of other apps. */
+const insideApp = () => /; wv\)|FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent)
+
+/** The page behind an invite link: tap your name, continue with Google, and you are in the group. */
 export function Join({ token }: { token: string }) {
-  const { ready, account, again, run, notice, other, signOut } = useAccount()
+  const { ready, known, account, again, run, notice, other, signOut } = useAccount()
   const [unsent, setUnsent] = useState(false)
   useEffect(() => { if (other) snapshot().then((s) => setUnsent(s.outbox.length > 0), () => {}) }, [other])
   const [look, setLook] = useState<{ id: string; name: string; type: Group["type"]; approve: boolean; joined: string | null; free: Person[] } | null>(null)
   const [problem, setProblem] = useState("")
   const [pid, setPid] = useState("")
   const [name, setName] = useState("")
-  const [busy, setBusy] = useState(false)
-  const signedIn = !!account && !again
+  const [busy, setBusy] = useState(() => joining()?.token === token)
+  const [wait, setWait] = useState(false)
+  // Only once it is known who is signed in: this phone may hold someone else's account.
+  const signedIn = known && !!account && !again && !other
+  const went = useRef(false), asked = useRef(false)
+
   const open = async (id: string, role: string) => {
     const now = await snapshot()
     if (!now.settings) await write({ put: [["kv", { id: "settings", ...visitor(todayStr(), DEFAULT_CATS, WALL) }]] })
     await run(true)
     dispatchEvent(new Event("galladata"))
-    location.hash = role === "waiting" ? "" : `group-${id}`
+    if (role === "waiting") {
+      setBusy(false)
+      return setWait(true)
+    }
+    location.hash = `group-${id}`
   }
-  useEffect(() => {
-    if (!signedIn) return
-    call<NonNullable<typeof look>>("GET", `join/${token}`).then((l) => (l.joined ? open(l.id, l.joined) : setLook(l)), (e) => setProblem(problemText(e)))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signedIn, token])
-  const join = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const join = async (who: { pid?: string; name?: string }) => {
     setBusy(true)
     setProblem("")
     try {
-      const r = await call<{ id: string; role: string }>("POST", `join/${token}`, pid === "new" ? { name } : { pid })
+      const r = await call<{ id: string; role: string }>("POST", `join/${token}`, who)
+      setJoining(null)
       await open(r.id, r.role)
-    } catch (x) {
-      setProblem(problemText(x))
-      call<NonNullable<typeof look>>("GET", `join/${token}`).then(setLook, () => {})
+    } catch (e) {
+      setJoining(null)
+      setProblem(problemText(e))
       setPid("")
+      setBusy(false)
+      call<NonNullable<typeof look>>("GET", `join/${token}`).then(setLook, () => {})
     }
-    setBusy(false)
   }
+  useEffect(() => {
+    const j = joining()
+    if (signedIn && j?.token === token) {
+      if (went.current) return
+      went.current = true
+      join(j.pid ? { pid: j.pid } : { name: j.name })
+      return
+    }
+    if (known && j && !signedIn) {
+      // Came back from Google without signing in.
+      setJoining(null)
+      setBusy(false)
+    }
+    if ((j && !known) || (asked.current && !signedIn && !j)) return
+    asked.current = true
+    call<NonNullable<typeof look>>("GET", `join/${token}`).then((l) => (l.joined && signedIn ? (setBusy(true), open(l.id, l.joined)) : setLook(l)), (e) => { setBusy(false); setProblem(problemText(e)) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn, known, token])
+
+  const who = pid === "new" ? { name: name.trim() } : { pid }
+  const chosen = pid === "new" ? !!name.trim() : !!pid
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!chosen || busy) return
+    if (signedIn) return void join(who)
+    setBusy(true)
+    setJoining({ token, ...who, at: Date.now() })
+    signIn(`/#join-${token}`)
+  }
+  const later = <button type="button" className="plainbtn" onClick={() => { setJoining(null); location.hash = "" }}>{wait ? t("Open Galla") : t("Not now")}</button>
+  const pic = <div className="row" style={{ alignItems: "flex-start" }}><img className={`clay${busy ? " busy" : ""}`} src="/pot.webp" alt="" width="128" height="128" /><div style={{ color: "var(--ink)" }} className="langbox"><LanguageSwitch /></div></div>
+
+  if (other)
+    return (
+      <form className="app hello">
+        {pic}
+        <h1 style={{ marginTop: 16 }}>{look ? t("Join {0}", [look.name]) : t("You are invited to a group")}</h1>
+        <p style={{ marginTop: 8 }}>{t("This phone belongs to {0}’s account.", [other])} {unsent ? t("It still has changes that were not sent. {0} has to sign in on it once more first.", [other]) : t("Signing {0} out takes their data off this phone. It stays in their account.", [other])}</p>
+        {!unsent && <button type="button" className="go" onClick={() => signOut(`/#join-${token}`)}>{t("Sign {0} out and go on", [other])}</button>}
+        {later}
+      </form>
+    )
+  if (busy || wait)
+    return (
+      <form className="app hello">
+        {pic}
+        <h1 style={{ marginTop: 16 }} aria-live="polite">{wait ? t("Asked to join") : t("Adding you to the group")}</h1>
+        <p style={{ marginTop: 8 }}>{wait ? t("A manager has to let you in. Then the group shows in Galla by itself.") : t("This takes a few seconds.")}</p>
+        {wait && <div className="foot">{later}</div>}
+      </form>
+    )
   return (
-    <form className="app hello" onSubmit={join}>
-      <div className="row" style={{ alignItems: "flex-start" }}><img className="clay" src="/pot.webp" alt="" width="128" height="128" /><div style={{ color: "var(--ink)" }} className="langbox"><LanguageSwitch /></div></div>
+    <form className="app hello" onSubmit={submit}>
+      {pic}
       <h1 style={{ marginTop: 16 }}>{look ? t("Join {0}", [look.name]) : t("You are invited to a group")}</h1>
-      {other ? (
+      {(problem || notice) && <p role="alert" style={{ marginTop: 12 }}><b>{problem || t(notice)}</b></p>}
+      {look ? (
         <>
-          <p style={{ marginTop: 8 }}>{t("This phone belongs to {0}’s account.", [other])} {unsent ? t("It still has changes that were not sent. {0} has to sign in on it once more first.", [other]) : t("Signing {0} out takes their data off this phone. It stays in their account.", [other])}</p>
-          {!unsent && <button type="button" className="go" onClick={() => signOut(`/#join-${token}`)}>{t("Sign {0} out and go on", [other])}</button>}
-        </>
-      ) : !signedIn ? (
-        <>
-          <p style={{ marginTop: 8 }}>{t("Sign in so the others know who is adding what. Your own money stays private.")}</p>
-          <button type="button" className="go" disabled={!ready} onClick={() => signIn(`/#join-${token}`)}>{t("Sign in with Google")}</button>
-        </>
-      ) : look ? (
-        <>
-          <h2>{t("Which one are you?")}</h2>
-          <div className="chips wrap" style={{ margin: 0, padding: 0 }} role="group" aria-label={t("Which one are you?")}>
+          <p style={{ marginTop: 8 }}>{look.free.length ? t("Tap your name") : t("Write your name")}</p>
+          {look.free.length > 0 && <div className="names" role="group" aria-label={t("Tap your name")}>
             {look.free.map((p) => <button type="button" key={p.id} aria-pressed={pid === p.id} onClick={() => setPid(p.id)}>{p.name}</button>)}
             <button type="button" aria-pressed={pid === "new"} onClick={() => setPid("new")}>{t("I am not in the list")}</button>
-          </div>
-          {pid === "new" && <label className="field"><span>{t("Your name")}</span><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>}
+          </div>}
+          {(pid === "new" || !look.free.length) && <label className="field"><span>{t("Your name")}</span><input autoFocus={pid === "new"} value={name} maxLength={40} autoComplete="name" onChange={(e) => { setName(e.target.value); setPid("new") }} /></label>}
           {look.approve && <p style={{ marginTop: 12 }}>{t("A manager will let you in.")}</p>}
-          <button className="go" disabled={busy || !pid || (pid === "new" && !name.trim())}>{t("Join")}</button>
+          {insideApp() && <p role="alert" style={{ marginTop: 12 }}><b>{t("Google may not work inside this app. Open the link in Chrome or Safari.")}</b></p>}
+          <div style={{ height: 24, flex: "none" }} />
+          <div className="foot">
+            <button className="go" disabled={!chosen || (!signedIn && !ready)}>{signedIn ? t("Join") : t("Continue with Google")}</button>
+            {!signedIn && <p style={{ textAlign: "center", marginTop: 8 }}><small>{t("Only so the others know who adds what. Your own money stays private.")}</small></p>}
+            <div className="pair">{!signedIn && ready && <button type="button" className="plainbtn" onClick={() => signIn(`/#join-${token}`)}>{t("I joined before")}</button>}{later}</div>
+          </div>
         </>
-      ) : !problem && <p style={{ marginTop: 8 }}>{t("Opening")}</p>}
-      {(problem || (!signedIn && !other && notice)) && <p role="alert" style={{ marginTop: 12 }}><b>{problem || t(notice)}</b></p>}
-      <button type="button" style={{ marginTop: 6, fontWeight: 600 }} onClick={() => (location.hash = "")}>{t("Not now")}</button>
+      ) : !problem ? <p style={{ marginTop: 8 }}>{t("Opening")}</p> : later}
     </form>
   )
 }

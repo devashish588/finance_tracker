@@ -22,6 +22,8 @@ const PARENT: Record<string, string> = { forecast: "home", plan: "home", bills: 
 
 function keepForOffline() {
   if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return
+  // Not while someone joins by link: fetching the whole app would slow down the few things they wait for.
+  if (location.hash.startsWith("#join-")) return void addEventListener("hashchange", () => setTimeout(keepForOffline, 3000), { once: true })
   navigator.serviceWorker.register("/sw.js").catch(() => {})
 }
 

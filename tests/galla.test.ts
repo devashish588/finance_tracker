@@ -216,3 +216,18 @@ it("saves up a yearly bill in the months there are", () => {
 it("keeps typed amounts to one number", () => {
   expect(["1.5.2", "1,250", "₹12.345", "abc", "."].map(typed)).toEqual(["1.52", "1,250", "12.34", "", "."])
 })
+
+it("starts from everything someone has: last month's rest and the new salary together", () => {
+  const begin = (today: string, have: number, early: boolean) => {
+    const d = data({ entries: early ? [e(today, "in", Math.min(42000, have), "Salary")] : [], settings: { income: 42000 * R, ask: true, cycle: cycle(today, 1).start } })
+    const fix = catchUp(d, today, have * R)
+    return { ...d, entries: [...d.entries, ...fix.entries], settings: { ...d.settings, ...fix.settings } }
+  }
+  // 5 January: 3,000 left over and 42,000 salary are in the bank. The salary is not added again.
+  expect(summary(begin("2027-01-05", 45000, false), "2027-01-05").left).toBe(45000 * R)
+  // 30 January: the salary for February has come. Only 3,000 is for the last two days, and February gets 42,000 plus the rest, once.
+  const d = begin("2027-01-30", 45000, true)
+  expect(summary(d, "2027-01-30").left).toBe(3000 * R)
+  const r = rollover(d, "2027-02-01")!
+  expect(summary({ ...d, entries: carried([...d.entries, r.entry!]), settings: { ...d.settings, ...r.settings } }, "2027-02-01").left).toBe(45000 * R)
+})

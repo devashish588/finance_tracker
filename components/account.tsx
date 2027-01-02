@@ -15,6 +15,8 @@ type Ctx = {
   /** The sign-in on this phone has run out. */
   again: boolean
   offline: boolean
+  /** Whether this phone is signed in has been found out. */
+  known: boolean
   /** Groups that have not let me in yet. */
   waiting: string[]
   run(quiet?: boolean): Promise<void>
@@ -28,6 +30,19 @@ const Context = createContext<Ctx | null>(null)
 export const useAccount = () => useContext(Context)!
 
 export const signIn = (to = "/") => location.assign(`/api/auth/start?to=${encodeURIComponent(to)}`)
+/** Who someone said they are on an invite, kept while Google signs them in. */
+export type Joining = { token: string; pid?: string; name?: string; at: number }
+const JOIN = "galla-join"
+export const joining = (): Joining | null => {
+  try {
+    const j = JSON.parse(localStorage.getItem(JOIN) ?? "null") as Joining | null
+    return j && Date.now() - j.at < 15 * 60_000 ? j : null
+  } catch {
+    return null
+  }
+}
+export const setJoining = (j: Joining | null) => (j ? localStorage.setItem(JOIN, JSON.stringify(j)) : localStorage.removeItem(JOIN))
+
 /** Shows a message from outside the main screens. */
 const tell = (text: string) => dispatchEvent(new CustomEvent("gallasay", { detail: text }))
 const reload = () => dispatchEvent(new Event("galladata"))
@@ -40,6 +55,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [again, setAgain] = useState(false)
   const [offline, setOffline] = useState(false)
   const [waiting, setWaiting] = useState<string[]>([])
+  const [known, setKnown] = useState(false)
   const [choice, setChoice] = useState<User | null>(null)
   const [notice, setNotice] = useState("")
   const [other, setOther] = useState<string | null>(null)
@@ -115,15 +131,19 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           return setTimeout(() => tell(t("This phone holds {0}’s account. Sign out first to switch.", [mine.user.name])), 800)
         }
         if (!mine) {
-          const c = await compare(user)
+          // A phone that holds nothing yet has nothing to compare.
+          const c = (await snapshot()).settings ? await compare(user) : "there"
           if (c === "both") return setChoice(user)
           await enter(user, c === "there" ? "none" : "all")
+          setAccount((await snapshot()).account)
         }
-        run()
+        if (!joining()) run() // joining fetches everything itself, right after
         if (key) refreshReminders(key).catch(() => {})
       } catch (e) {
         if (!(e instanceof Problem) || e.status === 0) setOffline(true)
         else if (e.status === 503) setReady(!!mine)
+      } finally {
+        if (!off) setKnown(true)
       }
     }
     begin()
@@ -132,7 +152,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }
   }, [run])
 
-  const signedIn = !!account && !again
+  const signedIn = known && !!account && !again
   const sharing = signedIn && Object.keys(account.groups).length > 0
   useEffect(() => {
     if (!signedIn) return
@@ -142,13 +162,21 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       soon = setTimeout(() => run(), 600)
     }
     const look = () => document.visibilityState === "visible" && run()
-    const every = setInterval(look, sharing ? 20_000 : 300_000)
+    // Close to live while someone is looking at a shared group, and calmer when the phone just lies there.
+    let touched = Date.now(), n = 0
+    const touch = () => (touched = Date.now())
+    const every = setInterval(() => (++n % 4 === 0 || (location.hash.startsWith("#group-") && Date.now() - touched < 120_000)) && look(), sharing ? 5_000 : 75_000)
+    const told = (e: MessageEvent) => e.data === "galla-sync" && look()
+    addEventListener("pointerdown", touch)
+    navigator.serviceWorker?.addEventListener("message", told)
     addEventListener("gallawrite", write)
     addEventListener("online", look)
     document.addEventListener("visibilitychange", look)
     return () => {
       clearTimeout(soon)
       clearInterval(every)
+      removeEventListener("pointerdown", touch)
+      navigator.serviceWorker?.removeEventListener("message", told)
       removeEventListener("gallawrite", write)
       removeEventListener("online", look)
       document.removeEventListener("visibilitychange", look)
@@ -167,9 +195,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const user = choice!
     setChoice(null)
     await enter(user, push)
+    setAccount((await snapshot()).account)
     await run()
   }
-  const value = useMemo(() => ({ ready, push, account, again, offline, waiting, run, signOut, notice, other }), [ready, push, account, again, offline, waiting, run, signOut, notice, other])
+  const value = useMemo(() => ({ ready, known, push, account, again, offline, waiting, run, signOut, notice, other }), [ready, known, push, account, again, offline, waiting, run, signOut, notice, other])
   return (
     <Context.Provider value={value}>
       {children}

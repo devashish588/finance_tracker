@@ -24,6 +24,8 @@ self.addEventListener("push", (e) => {
   try {
     w = e.data.json()
   } catch {}
+  // An open Galla fetches the news at once.
+  self.clients.matchAll({ type: "window" }).then((all) => all.forEach((c) => c.postMessage("galla-sync")))
   e.waitUntil(self.registration.showNotification(w.title || "Galla", { body: w.body || "", tag: w.tag || "galla", icon: "/icon-192.png", data: w.url || "/" }))
 })
 self.addEventListener("notificationclick", (e) => {

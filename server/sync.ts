@@ -5,10 +5,12 @@ import { type Database, Refused, type Statement, type User } from "./types"
 
 const STORES = ["entries", "bills", "goals", "groups", "lines", "kv"]
 type Mine = { store: string; id: string; data: unknown; base: number }
-export type Ask = { since?: number; mine?: Mine[]; groups?: { id: string; since: number; lines?: Change[]; settings?: Group; was?: Group }[] }
+export type Ask = { as?: string; since?: number; mine?: Mine[]; groups?: { id: string; since: number; lines?: Change[]; settings?: Group; was?: Group }[] }
 
 /** One round trip: takes this phone's changes, answers with everyone else's. */
 export async function sync(db: Database, user: User, ask: Ask, news: News[] = []) {
+  // The phone says whose records it holds. Someone else may have signed in on it since.
+  if (ask.as && ask.as !== user.id) throw new Refused(401, "Please sign in.")
   const since = Number(ask.since) || 0, mine = ask.mine ?? [], groups = ask.groups ?? []
   if (!Array.isArray(mine) || !Array.isArray(groups) || mine.length > 500 || groups.length > 60 || groups.reduce((a, g) => a + (g.lines?.length ?? 0), 0) > 200) throw new Refused(413, "Too much at once.")
   const put: Statement[] = []
